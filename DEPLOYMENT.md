@@ -79,3 +79,60 @@ Actual iPhone Safari audio playback, the live Cloudflare WebSocket route, and
 live Workers AI inference have not been tested in this environment. The new
 Worker must be deployed and tested on both devices before treating the
 upgrade as verified.
+
+
+## Approved Milton voice (2.0.1)
+
+The approved Artlist angry audition is bundled at public/audio/milton-angry.mp3.
+Enable sound on both devices. Calling Petty Court plays this recording once
+per hearing on each audio-enabled device. Replay Milton and the recording
+test in Sound settings play the same clip. Muting or disabling voices stops
+it. The browser's speech system still reads dynamic verdicts and other
+unscripted lines; no paid voice API is connected, and no additional voice
+generation is performed during gameplay.
+
+## Milton court dialogue (2.0.2)
+Seven additional pre-recorded Artlist voice lines are included. Court openings
+alternate between the original angry audition and a second complaint. If neither
+player has filed when the opening ends, Milton explains how to state a case.
+When the first player submits, a waiting line plays. The rules-based timing,
+etiquette and ambiguity findings have matching recorded reactions. The full
+verdict remains visible, and Read verdict aloud still reads the full text.
+Other verdicts (including AI-assisted results and official-record disputes)
+use device speech. The final court dismissal has a recorded closing line.
+No AI generation calls are made during playback.
+
+## Ruling accuracy (2.0.3)
+The rules engine supplies the actual finding category. Voice reactions are
+chosen only for the matching completed rules-based verdict. The ambiguity
+recording is played only when exactly one player won and the sole ambiguity
+challenger lost; otherwise the exact ruling is read by device speech.
+Missing recordings, old sessions, other findings and AI-assisted verdicts
+also fall back to reading the exact ruling. A separate reaction replay is
+available for matched recordings. The verdict text always remains authoritative.
+All 36 ordered claim-category combinations are tested.
+
+## Underwhelming Gentleman (2.0.4)
+Sixteen approved Bradford Eleven v4 recordings cover introductions, successful
+rounds, unsuccessful rounds, ten-second warnings, booed prompts, wheel events,
+winners and tied matches. Host selection is respected; Milton retains his own
+ruling-specific voice. Passing a round is never treated as an incorrect answer.
+The sharper factual wrong-answer joke only plays on suitable question games.
+Timer warnings are skipped for Quick Draw, clue handoffs, locked, paused or
+submitted turns; no timer warnings are generated during play. The engine
+confirms boo events and publishes them to both devices. Recorded reactions
+supplement exact on-screen rules and scores; use Read host aloud for exact
+dynamic text. Sound settings include a British host voice test. All audio is
+bundled; no runtime Artlist calls or charges. Native iPhone playback remains
+unverified.
+
+## Dialogue context audit (2.0.5)
+Host wrong-answer clips require a question-based game and two submitted
+answers, with neither player successful. Passes, timeouts, laugh ties,
+reflex failures and personal challenges do not receive wrong-answer insults.
+Ten-second dialogue is limited to genuine answer timers; it does not interrupt
+reflex, laugh, personal, clue-memorization or bluff-speaker turns. The original
+angry Milton counting joke is restricted to unsuccessful completed number
+rounds, and remains available in the recording test. Other hearings use the
+generic opening. Exact dynamic rulings and game instructions remain available
+via the read-aloud controls. No newly generated recordings or credit costs.

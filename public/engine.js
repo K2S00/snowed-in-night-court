@@ -632,6 +632,7 @@ function turn(s, i) {
 }
 __name(turn, "turn");
 function round(s, now, replace = false) {
+  s.hostEvent=replace?"boo":null;
   if (!replace) {
     s.sudden = s.nextSudden;
     s.nextSudden = false;
@@ -889,17 +890,23 @@ function localVerdict(s,c) {
   ]);
   let finding;
   if(a.type===1||b.type===1){
+    c.finding="timing";
     finding="A timing or technical complaint cannot be verified by the Court. The recorded result stays; agree to a rematch if that seems fair.";
   }else if(a.type===3&&b.type===3){
+    c.finding="agreement";
     finding="Both parties accept the recording. Case dismissed. We have spent an impressive amount of time agreeing.";
   }else if(a.type===3&&b.type!==3 || b.type===3&&a.type!==3){
     const i=a.type===3?0:1;
+    c.finding="record";
     finding=n[i]+" has the official game's record on their side. That settles the score, not the etiquette. No points will be moved.";
   }else if(a.type===4||b.type===4){
+    c.finding="etiquette";
     finding="Etiquette is not a mathematical scoring category. I rule that both parties must practice the very difficult art of letting this go.";
   }else if(a.type===0||b.type===0||a.type===2||b.type===2){
+    c.finding="ambiguity";
     finding="If the wording or rules are debatable, keep the official score and discuss the answer. Neither side gets to retroactively invent a rule.";
   }else{
+    c.finding="unverified";
     finding="Neither argument has independently verifiable evidence. I award both of you exactly zero additional points and a small amount of perspective.";
   }
   return intro+" "+finding;
@@ -1071,6 +1078,7 @@ function view(s, seat) {
     stop,
     i,
     single: s.single,
+    hostEvent:s.hostEvent||null,
     now: s.pausedAt ?? Date.now()
   };
   if (phase === "waiting") return r;
@@ -1109,6 +1117,7 @@ function view(s, seat) {
   if (phase === "result")
     Object.assign(r, {
       passed: s.passed,
+      answered:s.a.map(a=>a!==null && a!==-1),
       answer: s.answer,
       delta: s.delta,
       w: s.w,
@@ -1119,6 +1128,7 @@ function view(s, seat) {
         submitted:s.court.claims.map(Boolean),ack:s.court.ack[i],
         verdict:s.court.stage==="verdict"||s.court.stage==="closed"?s.court.verdict:null,
         source:s.court.source,
+        finding:s.court.stage==="verdict" && s.court.source==="Rules-based" ? s.court.finding||null : null,
         claims:s.court.stage==="verdict"?s.court.claims.map(x=>({type:x.type,text:x.text})):null
       } : null,
       courtAI: !!s.aiEnabled && (s.aiCalls||0)<12

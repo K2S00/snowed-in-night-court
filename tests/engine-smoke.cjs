@@ -16,6 +16,7 @@ for(let g=0;g<9;g++){
  if(g===7){event(s,"clue");count(s);event(s,"answer",0);}
  else{event(s,"answer",g===0?[0,0]:g===1?2:0);count(s);event(s,"answer",g===0?[0,0]:g===1?1:0);}
  assert.equal(s.phase,"result","game "+g);assert.equal(s.n,1);
+ open(s);assert.equal(e.view(s,0).answered.length,2);assert(e.view(s,0).answered.every(Boolean));
  if(g===1){assert.deepEqual(Array.from(s.w),[true,false]);assert.equal(s.score[0],3);}
  for(let j=0;j<2;j++){open(s);event(s,"next",0);}
  assert.equal(s.phase,"done","round limit game "+g);
@@ -68,3 +69,27 @@ event(consent,"court_submit",{type:0,text:"The words were unclear",ai:true},0);
 event(consent,"court_submit",{type:1,text:"My timer was late",ai:true},1);
 assert.equal(consent.court.stage,"deliberating");assert.equal(consent.aiCalls,1);assert(consent.court.verdict);
 console.log("PASS dual consent stages AI deliberation and retains fallback");
+
+// All 36 ordered category combinations must publish the authoritative finding.
+for(let a=0;a<6;a++)for(let b=0;b<6;b++){
+  const s=playRemote();const before=Array.from(s.score);
+  event(s,"court_open",null,0);
+  event(s,"court_submit",{type:a,text:"First claim",ai:false},0);
+  assert.equal(e.view(s,1).court.finding,null);
+  event(s,"court_submit",{type:b,text:"Second claim",ai:false},1);
+  const expected=a===1||b===1?"timing":a===3&&b===3?"agreement":a===3||b===3?"record":a===4||b===4?"etiquette":[0,2].includes(a)||[0,2].includes(b)?"ambiguity":"unverified";
+  for(const seat of [0,1])assert.equal(e.view(s,seat).court.finding,expected);
+  assert.deepEqual(Array.from(s.score),before);
+}
+console.log("PASS authoritative ruling categories across all 36 objection pairs; scores preserved");
+
+// A boo is emitted by the engine only for a valid replacement, for both seats.
+const heckle=state(3,false);
+for(let i=0;i<2;i++)event(heckle,"ready",{bet:0,duel:false,power:null},i);
+now+=3100;e.tick(heckle,now);assert.equal(heckle.phase,"play");
+const beforeBoo=heckle.roundId;
+event(heckle,"boo",null,0);
+assert.notEqual(heckle.roundId,beforeBoo);
+assert.equal(e.view(heckle,0).hostEvent,"boo");
+assert.equal(e.view(heckle,1).hostEvent,"boo");
+console.log("PASS engine-confirmed boo event visible to both players");

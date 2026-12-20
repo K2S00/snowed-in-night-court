@@ -146,7 +146,7 @@
   var ctx;
   var gain;
   var drone;
-  var audioArmed=false, fallbackPlayer, currentUtterance, courtDraftKey="", courtDraft={type:5,text:"",ai:false};
+  var audioArmed=false, fallbackPlayer, judgePlayer, judgePlaybackId=0, currentUtterance, courtDraftKey="", courtDraft={type:5,text:"",ai:false};
   const courtTypes=["Ambiguous answer","Timing / technical issue","Unclear rules","The game's recording is correct","Basic etiquette","Other petty grievance"];
   const judgeName="Milton Crank";
   function audioStatus(message) {
@@ -171,6 +171,35 @@
       const play=fallbackPlayer.play();
       if(play?.catch)play.catch(()=>audioStatus("Sound was blocked. Tap Test sound again and check your media volume."));
     }catch{audioStatus("Sound was blocked. Tap Test sound again.");}
+  }
+  // The approved Milton recording is bundled locally; no generation request is made.
+  function stopJudgeClip() {
+    judgePlaybackId++;
+    if(judgePlayer)judgePlayer.pause();
+  }
+  function playJudgeClip(fallback,clip="milton-angry",after=null) {
+    if(!audioArmed || !$("#voice").checked || $("#mute").checked || num("vol")<=0)return;
+    stopJudgeClip();
+    const id=judgePlaybackId;
+    const gentleman=clip.startsWith("gentleman-");
+    window.speechSynthesis?.cancel();
+    const failed=()=>{
+      if(id!==judgePlaybackId)return;
+      audioStatus("Recording unavailable. Using device speech.");
+      speak(fallback,!gentleman);
+    };
+    try {
+      judgePlayer ||= new Audio();
+      judgePlayer.preload="auto";
+      judgePlayer.src="/audio/"+clip+".mp3";
+      judgePlayer.currentTime=0;
+      judgePlayer.volume=num("vol")/100;
+      judgePlayer.onerror=failed;
+      judgePlayer.onended=()=>{if(id===judgePlaybackId && after)after();};
+      audioStatus(gentleman?"Playing The Underwhelming Gentleman.":"Playing Milton Crank's recorded voice.");
+      const play=judgePlayer.play();
+      if(play?.catch)play.catch(failed);
+    }catch{failed();}
   }
   function activateAudio(test=false) {
     audioArmed=true;
@@ -200,7 +229,7 @@
     localGame=null;
     localStorage.removeItem(localKey);
     localStorage.removeItem("seat");
-    r=null; last=""; lastSound=""; beat=""; reconnectAttempts=0;
+    stopJudgeClip();window.speechSynthesis?.cancel();r=null; last=""; lastSound=""; beat=""; lastBooRound="";lastTimerKey="";lastGentlemanReaction=null; reconnectAttempts=0;
     if (modal.open) modal.close();
     lobby();
   }
@@ -210,6 +239,9 @@
     if(sig===last) return;
     last=sig;
     if(next.roundId!==r?.roundId || next.i!==r?.i) mine=-1;
+    if(next.offline || next.manual || next.proposal || (r?.phase==="play" && next.phase==="play" && next.sent && !r.sent)){
+      stopJudgeClip();window.speechSynthesis?.cancel();
+    }
     r=next; render();
   }
   function localRefresh() {
@@ -250,7 +282,10 @@
   }
   function volume() {
     if (gain) gain.gain.value = $("#mute").checked ? 0 : num("vol") / 100;
-    if (!num("vol") || $("#mute").checked || !$("#voice").checked) window.speechSynthesis?.cancel();
+    if (!num("vol") || $("#mute").checked || !$("#voice").checked) {
+      window.speechSynthesis?.cancel();stopJudgeClip();
+    }
+    if(judgePlayer)judgePlayer.volume=$("#mute").checked?0:num("vol")/100;
     if (drone) {
       try { drone.stop(); } catch {}
       drone = null;
@@ -300,6 +335,7 @@
   }
   function speak(t,judge=false,direct=false) {
     if (!audioArmed || !t || !$("#voice").checked || $("#mute").checked || num("vol")<=0) return;
+    stopJudgeClip();
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
       audioStatus("Host speech is unavailable in this browser. Sound effects still work.");return;
     }
@@ -322,9 +358,73 @@
       synth.speak(u);
     } catch{audioStatus("Speech could not start. Tap Read aloud to try again.");}
   }
+  // Keep the recorded reaction aligned with the actual rules-based finding.
+  function verdictClip(c,w) {
+    // The actual ruling category comes from the same engine that writes its finding.
+    // Unknown/older sessions, AI rulings and unavailable recordings use exact speech.
+    if(!c || c.source!=="Rules-based" || c.stage!=="verdict" || !c.verdict)return null;
+    if(c.finding==="timing")return "verdict_timing_01";
+    if(c.finding==="etiquette")return "verdict_etiquette_01";
+    if(c.finding==="ambiguity"){
+      // This particular joke says the challenger lost. Don't accuse a winner or a tie.
+      if(!Array.isArray(w)||w.length!==2||w.filter(Boolean).length!==1||!c.claims||c.claims.length!==2)return null;
+      const challengers=c.claims.map((q,i)=>[0,2].includes(q.type)?i:-1).filter(i=>i!==-1);
+      if(challengers.length===1 && w[challengers[0]]===false)return "verdict_ambiguous_01";
+    }
+    return null;
+  }
+  var judgeHearingCount=0, currentJudgeOpening="milton-angry";
+  function announceCourtOpening() {
+    // The original recording jokes about counting: reserve it for a numerical
+    // round where neither player succeeded, rather than an unrelated complaint.
+    const countingFailure=r.g===7 && Array.isArray(r.answered) && r.answered.every(Boolean) &&
+      Array.isArray(r.w) && !r.w.some(Boolean) && !r.passed?.some(Boolean);
+    currentJudgeOpening=countingFailure && judgeHearingCount++%2===0?"milton-angry":"court_open_02";
+    const hearing=r.court.id;
+    playJudgeClip("Milton Crank presiding. State your cases, please.",currentJudgeOpening,()=>{
+      if(r?.court?.id===hearing && r.court.stage==="pleas" && !r.court.submitted.some(Boolean))
+        playJudgeClip("One person talks, the other person experiences silence.","court_plea_01");
+    });
+  }
+  // Recordings only supplement the real game data; rules and exact scores stay readable.
+  const gentlemanVariants={intro:2,win:2,wrong:2,timer:2,boo:2,wheel:2,champion:2,tie:2};
+  var gentlemanLast={}, lastBooRound="", lastTimerKey="", lastGentlemanReaction=null;
+  function gentlemanEvent(v) {
+    if(!v || v.c?.host!==1 || v.locked || v.offline || v.manual || v.proposal || v.court)return null;
+    if(v.phase==="ready")return "intro";
+    if(v.phase==="result"){
+      if(!Array.isArray(v.w)||!Array.isArray(v.passed)||v.passed.some(Boolean))return null;
+      if(v.w.some(Boolean))return "win";
+      // No winner is not necessarily an incorrect answer: laughs may tie,
+      // reflex games may time out, and personal prompts may be declined.
+      if(![0,2,3,4,6,7].includes(v.g) || !Array.isArray(v.answered) || !v.answered.every(Boolean))return null;
+      return "wrong";
+    }
+    if(v.phase==="event" && Number.isInteger(v.event) && v.event>=0)return "wheel";
+    if(v.phase==="done" && Array.isArray(v.score)&&v.score.length===2)return v.score[0]===v.score[1]?"tie":"champion";
+    return null;
+  }
+  function gentlemanClip(event,v) {
+    if(!gentlemanVariants[event])return null;
+    let i=((gentlemanLast[event]||0)%2)+1;
+    // The second wrong-answer line implies a factual answer, so only use it for question games.
+    if(event==="wrong" && ![0,2,3,4,6,7].includes(v.g))i=1;
+    gentlemanLast[event]=i;
+    return "gentleman-"+event+"_0"+i;
+  }
+  function playGentleman(event,v,fallback=v.line) {
+    const clip=gentlemanClip(event,v);
+    if(!clip)return;
+    lastGentlemanReaction={round:v.roundId,event,clip,fallback};
+    playJudgeClip(fallback,clip);
+  }
+  function gentlemanTimer(v,t) {
+    return v?.c?.host===1 && v.phase==="play" && !v.locked && !v.offline && !v.manual && !v.proposal && !v.sent && [0,2,3,4,6,7].includes(v.g) && !(v.g===2 && v.i===v.role) && !v.clue && Number.isFinite(v.end) && t===10;
+  }
   function currentAnnouncement() {
     if(r?.court?.stage==="verdict" || (r?.court?.stage==="closed" && r.court.verdict))return {text:r.court.verdict,judge:true};
-    if(r?.court?.stage==="pleas")return {text:"Milton Crank presiding. You each get one statement. Make it brief; I had plans.",judge:true};
+    if(r?.court?.stage==="pleas" && r.court.submitted.some(Boolean))return {text:"I have one statement. I need two.",judge:true,recorded:true,clip:"court_wait_01"};
+    if(r?.court?.stage==="pleas")return {text:"Milton Crank presiding. You each get one statement. Make it brief; I had plans.",judge:true,recorded:true,clip:currentJudgeOpening};
     return {text:r?.line||"Welcome to Snowed In and Unsupervised.",judge:false};
   }
   function courtPanel() {
@@ -339,7 +439,7 @@
     }
     if(c.stage==="deliberating")return '<div class="court">'+head+'<h3>The Court is deliberating…</h3><p>Milton is looking for a reason to be annoyed. Please hold.</p>'+btn("court-cancel","Withdraw hearing","alt")+'</div>';
     if(c.stage==="verdict"){
-      return '<div class="court">'+head+'<div class="court-stamp">VERDICT</div><p>'+esc(c.verdict)+'</p><small>'+esc(c.source)+' • no points changed</small>'+btn("court-replay","Read verdict aloud","hot")+(c.claims?'<details><summary>View both statements</summary>'+c.claims.map((q,j)=>'<p><b>'+esc(r.names[j])+'</b> — '+esc(courtTypes[q.type])+': '+esc(q.text)+'</p>').join('')+'</details>':'')+(c.ack?'<p>Waiting for the other player to continue.</p>':btn("court-done","Accept and return to game"))+btn("court-cancel","Dismiss hearing","alt")+'</div>';
+      return '<div class="court">'+head+'<div class="court-stamp">VERDICT</div><p>'+esc(c.verdict)+'</p><small>'+esc(c.source)+' • no points changed</small>'+btn("court-replay","Read exact ruling aloud","hot")+(verdictClip(c,r.w)?btn("court-reaction","Replay Milton’s reaction","alt"):"")+(c.claims?'<details><summary>View both statements</summary>'+c.claims.map((q,j)=>'<p><b>'+esc(r.names[j])+'</b> — '+esc(courtTypes[q.type])+': '+esc(q.text)+'</p>').join('')+'</details>':'')+(c.ack?'<p>Waiting for the other player to continue.</p>':btn("court-done","Accept and return to game"))+btn("court-cancel","Dismiss hearing","alt")+'</div>';
     }
     return '';
   }
@@ -517,15 +617,29 @@
     }
     main.innerHTML = "<div class=row><small>" + (r.single ? "Pass & play" : code) + " \xB7 Round " + (r.n + (["result", "event", "done"].includes(p) ? 0 : 1)) + (r.c.rounds ? " / " + r.c.rounds : "") + "</small><span id=session></span></div><div class=row>" + r.names.map(
       (x, i) => "<div class=score>" + esc(x) + "<strong>" + r.score[i] + (r.delta ? "<small class=big> " + (r.delta[i] >= 0 ? "+" : "") + r.delta[i] + "</small>" : "") + "</strong><span class=muted>" + r.awards[i] + " \xB7 \u{1F525} " + r.streak[i] + "</span></div>"
-    ).join("") + "</div><section>" + (r.offline ? "<h2>Paused \u2022 waiting for reconnect</h2>" : (p === "event" && r.event >= 0 ? spinner() : "") + "<small>" + esc(hosts[r.c.host]) + "</small><h2>" + (done ? "Last orders" : p === "event" ? r.event < 0 ? "Custom Card Paradox" : "Wheel of consequences" : r.title) + "</h2><div class=host>" + esc(r.line) + "</div>" + (!r.locked ? btn("replay","♫ Read host aloud","audio-replay") : "") + (r.bets ? "<p class=muted>Stakes \xB7 " + r.bets.join(" / ") + (r.duel ? " + duel" : "") + "</p>" : "") + panel()) + "</section>" + (done ? "" : "<nav>" + btn("rules", "Rules") + (!r.locked && !r.offline && !r.proposal && !(r.court && r.court.stage!=="closed") && ["ready", "result", "event"].includes(p) ? btn("pause", r.manual ? "Resume" : "Pause") + (["ready","result"].includes(p) ? btn("settings", "Games & settings") : "") + btn("end", "End") : "") + btn("leave", "Lobby") + "</nav>");
-    const id = r.roundId + p + (r.court?.stage||"");
-    if (lastSound !== id && !r.locked) {
+    ).join("") + "</div><section>" + (r.offline ? "<h2>Paused \u2022 waiting for reconnect</h2>" : (p === "event" && r.event >= 0 ? spinner() : "") + "<small>" + esc(hosts[r.c.host]) + "</small><h2>" + (done ? "Last orders" : p === "event" ? r.event < 0 ? "Custom Card Paradox" : "Wheel of consequences" : r.title) + "</h2><div class=host>" + esc(r.line) + "</div>" + (!r.locked ? btn("replay",r.court?.stage==="pleas"?"♫ Replay Milton":r.court?.stage==="verdict"?"♫ Read verdict aloud":"♫ Read host aloud","audio-replay") + (gentlemanEvent(r)?btn("host-reaction","♫ Replay host reaction","audio-replay"):"") : "") + (r.bets ? "<p class=muted>Stakes \xB7 " + r.bets.join(" / ") + (r.duel ? " + duel" : "") + "</p>" : "") + panel()) + "</section>" + (done ? "" : "<nav>" + btn("rules", "Rules") + (!r.locked && !r.offline && !r.proposal && !(r.court && r.court.stage!=="closed") && ["ready", "result", "event"].includes(p) ? btn("pause", r.manual ? "Resume" : "Pause") + (["ready","result"].includes(p) ? btn("settings", "Games & settings") : "") + btn("end", "End") : "") + btn("leave", "Lobby") + "</nav>");
+    const id = r.roundId + p + (r.court?.stage||"") + (r.court?.stage==="pleas" && r.court.submitted.some(Boolean) ? ":waiting" : "");
+    if (lastSound !== id && !r.locked && !r.offline && !r.manual && !r.proposal) {
       lastSound = id;
-      if(r.court?.stage==="pleas"){sound("gavel");speak("Milton Crank presiding. State your cases, please. I have very little patience.",true);}
-      else if(r.court?.stage==="verdict"){sound("gavel");speak(r.court.verdict,true);}
+      if(r.court?.stage!=="pleas")stopJudgeClip();
+      const hostEvent=gentlemanEvent(r);
+      if(r.court?.stage==="pleas"){
+        if(r.court.submitted.some(Boolean))playJudgeClip("I have one statement. I need two.","court_wait_01");
+        else{sound("gavel");announceCourtOpening();}
+      }
+      else if(r.court?.stage==="verdict"){
+        sound("gavel");
+        const clip=verdictClip(r.court,r.w);
+        if(clip)playJudgeClip(r.court.verdict,clip);else speak(r.court.verdict,true);
+      }
+      else if(p==="result" && r.court?.stage==="closed"){playJudgeClip("We're done. Please move on.","court_close_01");}
+      else if(hostEvent)playGentleman(hostEvent,r);
       else if (p === "ready" || p === "event" && r.event !== -1 || p === "result" && !r.court)
         speak(r.line);
-      if (p === "count") window.speechSynthesis?.cancel();
+      if(r.c.host===1 && !r.offline && !r.manual && !r.proposal && !r.court && r.hostEvent==="boo" && p==="play" && lastBooRound!==r.roundId){
+        lastBooRound=r.roundId;playGentleman("boo",r,r.line);
+      }
+      if (p === "count") {window.speechSynthesis?.cancel();stopJudgeClip();}
       if (p === "result"&&!r.court)
         sound(r.g === 1 ? "laugh" : r.w.some(Boolean) ? "win" : "crickets");
       if (p === "event") sound(r.event === 1 ? "heart" : "curse");
@@ -542,6 +656,10 @@
     if (!$("#clock")) return;
     const count = r.phase === "count", t = Math.max(0, Math.ceil(((count ? r.until : r.end) - now) / 1e3));
     $("#clock").textContent = count ? t || "\u2733" : t + "s";
+    const timerKey=r.roundId+":"+r.i;
+    if(gentlemanTimer(r,t) && lastTimerKey!==timerKey && audioArmed && $("#voice").checked && !$("#mute").checked && num("vol")>0){
+      lastTimerKey=timerKey;playGentleman("timer",r,"Ten seconds remaining.");
+    }
     if (count && beat !== r.roundId + t) {
       beat = r.roundId + t;
       sound("count");
@@ -586,11 +704,28 @@
       return;
     }
     if(el.id==="soundtest"){activateAudio(true);return;}
-    if(el.id==="voicetest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();speak("Milton Crank speaking. If you can hear me, please stop arguing. For five seconds.",true,true);return;}
+    if(el.id==="gentlemantest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("Right. Another round.","gentleman-intro_01");return;}
+    if(el.id==="voicetest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("Milton Crank speaking. If you can hear me, please stop arguing. For five seconds.");return;}
+    if(a==="host-reaction"){
+      activateAudio(false);
+      const event=gentlemanEvent(r);
+      if(event){
+        if(lastGentlemanReaction?.round===r.roundId && lastGentlemanReaction.event===event)
+          playJudgeClip(lastGentlemanReaction.fallback,lastGentlemanReaction.clip);
+        else playGentleman(event,r);
+      }
+      return;
+    }
+    if(a==="court-reaction"){
+      activateAudio(false);
+      const clip=verdictClip(r?.court,r?.w);
+      if(clip)playJudgeClip(r.court.verdict,clip);
+      return;
+    }
     if(a==="replay"||a==="court-replay"){
       activateAudio(false);
       const ann=a==="court-replay"&&r?.court?.verdict?{text:r.court.verdict,judge:true}:currentAnnouncement();
-      speak(ann.text,ann.judge,true);return;
+      if(ann.recorded)playJudgeClip(ann.text,ann.clip);else speak(ann.text,ann.judge,true);return;
     }
     if (el.id === "close") modal.close();
     if (!a) return;
