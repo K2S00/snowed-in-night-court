@@ -181,12 +181,12 @@
     if(!audioArmed || !$("#voice").checked || $("#mute").checked || num("vol")<=0)return;
     stopJudgeClip();
     const id=judgePlaybackId;
-    const gentleman=clip.startsWith("gentleman-");
+    const recordedHost=clip.startsWith("gentleman-")?"The Underwhelming Gentleman":clip.startsWith("sir-")?"Sir Absolutely Not":null;
     window.speechSynthesis?.cancel();
     const failed=()=>{
       if(id!==judgePlaybackId)return;
       audioStatus("Recording unavailable. Using device speech.");
-      speak(fallback,!gentleman);
+      speak(fallback,!recordedHost);
     };
     try {
       judgePlayer ||= new Audio();
@@ -196,7 +196,7 @@
       judgePlayer.volume=num("vol")/100;
       judgePlayer.onerror=failed;
       judgePlayer.onended=()=>{if(id===judgePlaybackId && after)after();};
-      audioStatus(gentleman?"Playing The Underwhelming Gentleman.":"Playing Milton Crank's recorded voice.");
+      audioStatus(recordedHost?"Playing "+recordedHost+".":"Playing Milton Crank's recorded voice.");
       const play=judgePlayer.play();
       if(play?.catch)play.catch(failed);
     }catch{failed();}
@@ -229,7 +229,7 @@
     localGame=null;
     localStorage.removeItem(localKey);
     localStorage.removeItem("seat");
-    stopJudgeClip();window.speechSynthesis?.cancel();r=null; last=""; lastSound=""; beat=""; lastBooRound="";lastTimerKey="";lastGentlemanReaction=null; reconnectAttempts=0;
+    stopJudgeClip();window.speechSynthesis?.cancel();r=null; last=""; lastSound=""; beat=""; lastBooRound="";lastTimerKey="";lastRecordedHostReaction=null; reconnectAttempts=0;
     if (modal.open) modal.close();
     lobby();
   }
@@ -387,10 +387,11 @@
     });
   }
   // Recordings only supplement the real game data; rules and exact scores stay readable.
-  const gentlemanVariants={intro:2,win:2,wrong:2,timer:2,boo:2,wheel:2,champion:2,tie:2};
-  var gentlemanLast={}, lastBooRound="", lastTimerKey="", lastGentlemanReaction=null;
-  function gentlemanEvent(v) {
-    if(!v || v.c?.host!==1 || v.locked || v.offline || v.manual || v.proposal || v.court)return null;
+  const recordedHostPrefix=v=>v?.c?.host===1?"gentleman":v?.c?.host===2?"sir":null;
+  const recordedHostVariants={intro:2,win:2,wrong:2,timer:2,boo:2,wheel:2,champion:2,tie:2};
+  var recordedHostLast={}, lastBooRound="", lastTimerKey="", lastRecordedHostReaction=null;
+  function recordedHostEvent(v) {
+    if(!v || !recordedHostPrefix(v) || v.locked || v.offline || v.manual || v.proposal || v.court)return null;
     if(v.phase==="ready")return "intro";
     if(v.phase==="result"){
       if(!Array.isArray(v.w)||!Array.isArray(v.passed)||v.passed.some(Boolean))return null;
@@ -404,22 +405,24 @@
     if(v.phase==="done" && Array.isArray(v.score)&&v.score.length===2)return v.score[0]===v.score[1]?"tie":"champion";
     return null;
   }
-  function gentlemanClip(event,v) {
-    if(!gentlemanVariants[event])return null;
-    let i=((gentlemanLast[event]||0)%2)+1;
+  function recordedHostClip(event,v) {
+    const prefix=recordedHostPrefix(v);
+    if(!prefix || !recordedHostVariants[event])return null;
+    const key=prefix+":"+event;
+    let i=((recordedHostLast[key]||0)%2)+1;
     // The second wrong-answer line implies a factual answer, so only use it for question games.
     if(event==="wrong" && ![0,2,3,4,6,7].includes(v.g))i=1;
-    gentlemanLast[event]=i;
-    return "gentleman-"+event+"_0"+i;
+    recordedHostLast[key]=i;
+    return prefix+"-"+event+"_0"+i;
   }
-  function playGentleman(event,v,fallback=v.line) {
-    const clip=gentlemanClip(event,v);
+  function playRecordedHost(event,v,fallback=v.line) {
+    const clip=recordedHostClip(event,v);
     if(!clip)return;
-    lastGentlemanReaction={round:v.roundId,event,clip,fallback};
+    lastRecordedHostReaction={round:v.roundId,host:v.c.host,event,clip,fallback};
     playJudgeClip(fallback,clip);
   }
-  function gentlemanTimer(v,t) {
-    return v?.c?.host===1 && v.phase==="play" && !v.locked && !v.offline && !v.manual && !v.proposal && !v.sent && [0,2,3,4,6,7].includes(v.g) && !(v.g===2 && v.i===v.role) && !v.clue && Number.isFinite(v.end) && t===10;
+  function recordedHostTimer(v,t) {
+    return !!recordedHostPrefix(v) && v.phase==="play" && !v.court && !v.locked && !v.offline && !v.manual && !v.proposal && !v.sent && [0,2,3,4,6,7].includes(v.g) && !(v.g===2 && v.i===v.role) && !v.clue && Number.isFinite(v.end) && t===10;
   }
   function currentAnnouncement() {
     if(r?.court?.stage==="verdict" || (r?.court?.stage==="closed" && r.court.verdict))return {text:r.court.verdict,judge:true};
@@ -617,12 +620,12 @@
     }
     main.innerHTML = "<div class=row><small>" + (r.single ? "Pass & play" : code) + " \xB7 Round " + (r.n + (["result", "event", "done"].includes(p) ? 0 : 1)) + (r.c.rounds ? " / " + r.c.rounds : "") + "</small><span id=session></span></div><div class=row>" + r.names.map(
       (x, i) => "<div class=score>" + esc(x) + "<strong>" + r.score[i] + (r.delta ? "<small class=big> " + (r.delta[i] >= 0 ? "+" : "") + r.delta[i] + "</small>" : "") + "</strong><span class=muted>" + r.awards[i] + " \xB7 \u{1F525} " + r.streak[i] + "</span></div>"
-    ).join("") + "</div><section>" + (r.offline ? "<h2>Paused \u2022 waiting for reconnect</h2>" : (p === "event" && r.event >= 0 ? spinner() : "") + "<small>" + esc(hosts[r.c.host]) + "</small><h2>" + (done ? "Last orders" : p === "event" ? r.event < 0 ? "Custom Card Paradox" : "Wheel of consequences" : r.title) + "</h2><div class=host>" + esc(r.line) + "</div>" + (!r.locked ? btn("replay",r.court?.stage==="pleas"?"♫ Replay Milton":r.court?.stage==="verdict"?"♫ Read verdict aloud":"♫ Read host aloud","audio-replay") + (gentlemanEvent(r)?btn("host-reaction","♫ Replay host reaction","audio-replay"):"") : "") + (r.bets ? "<p class=muted>Stakes \xB7 " + r.bets.join(" / ") + (r.duel ? " + duel" : "") + "</p>" : "") + panel()) + "</section>" + (done ? "" : "<nav>" + btn("rules", "Rules") + (!r.locked && !r.offline && !r.proposal && !(r.court && r.court.stage!=="closed") && ["ready", "result", "event"].includes(p) ? btn("pause", r.manual ? "Resume" : "Pause") + (["ready","result"].includes(p) ? btn("settings", "Games & settings") : "") + btn("end", "End") : "") + btn("leave", "Lobby") + "</nav>");
+    ).join("") + "</div><section>" + (r.offline ? "<h2>Paused \u2022 waiting for reconnect</h2>" : (p === "event" && r.event >= 0 ? spinner() : "") + "<small>" + esc(hosts[r.c.host]) + "</small><h2>" + (done ? "Last orders" : p === "event" ? r.event < 0 ? "Custom Card Paradox" : "Wheel of consequences" : r.title) + "</h2><div class=host>" + esc(r.line) + "</div>" + (!r.locked ? btn("replay",r.court?.stage==="pleas"?"♫ Replay Milton":r.court?.stage==="verdict"?"♫ Read verdict aloud":"♫ Read host aloud","audio-replay") + (recordedHostEvent(r)?btn("host-reaction","♫ Replay host reaction","audio-replay"):"") : "") + (r.bets ? "<p class=muted>Stakes \xB7 " + r.bets.join(" / ") + (r.duel ? " + duel" : "") + "</p>" : "") + panel()) + "</section>" + (done ? "" : "<nav>" + btn("rules", "Rules") + (!r.locked && !r.offline && !r.proposal && !(r.court && r.court.stage!=="closed") && ["ready", "result", "event"].includes(p) ? btn("pause", r.manual ? "Resume" : "Pause") + (["ready","result"].includes(p) ? btn("settings", "Games & settings") : "") + btn("end", "End") : "") + btn("leave", "Lobby") + "</nav>");
     const id = r.roundId + p + (r.court?.stage||"") + (r.court?.stage==="pleas" && r.court.submitted.some(Boolean) ? ":waiting" : "");
     if (lastSound !== id && !r.locked && !r.offline && !r.manual && !r.proposal) {
       lastSound = id;
       if(r.court?.stage!=="pleas")stopJudgeClip();
-      const hostEvent=gentlemanEvent(r);
+      const hostEvent=recordedHostEvent(r);
       if(r.court?.stage==="pleas"){
         if(r.court.submitted.some(Boolean))playJudgeClip("I have one statement. I need two.","court_wait_01");
         else{sound("gavel");announceCourtOpening();}
@@ -633,11 +636,11 @@
         if(clip)playJudgeClip(r.court.verdict,clip);else speak(r.court.verdict,true);
       }
       else if(p==="result" && r.court?.stage==="closed"){playJudgeClip("We're done. Please move on.","court_close_01");}
-      else if(hostEvent)playGentleman(hostEvent,r);
+      else if(hostEvent)playRecordedHost(hostEvent,r);
       else if (p === "ready" || p === "event" && r.event !== -1 || p === "result" && !r.court)
         speak(r.line);
-      if(r.c.host===1 && !r.offline && !r.manual && !r.proposal && !r.court && r.hostEvent==="boo" && p==="play" && lastBooRound!==r.roundId){
-        lastBooRound=r.roundId;playGentleman("boo",r,r.line);
+      if(recordedHostPrefix(r) && !r.offline && !r.manual && !r.proposal && !r.court && r.hostEvent==="boo" && p==="play" && lastBooRound!==r.roundId){
+        lastBooRound=r.roundId;playRecordedHost("boo",r,r.line);
       }
       if (p === "count") {window.speechSynthesis?.cancel();stopJudgeClip();}
       if (p === "result"&&!r.court)
@@ -657,8 +660,8 @@
     const count = r.phase === "count", t = Math.max(0, Math.ceil(((count ? r.until : r.end) - now) / 1e3));
     $("#clock").textContent = count ? t || "\u2733" : t + "s";
     const timerKey=r.roundId+":"+r.i;
-    if(gentlemanTimer(r,t) && lastTimerKey!==timerKey && audioArmed && $("#voice").checked && !$("#mute").checked && num("vol")>0){
-      lastTimerKey=timerKey;playGentleman("timer",r,"Ten seconds remaining.");
+    if(recordedHostTimer(r,t) && lastTimerKey!==timerKey && audioArmed && $("#voice").checked && !$("#mute").checked && num("vol")>0){
+      lastTimerKey=timerKey;playRecordedHost("timer",r,"Ten seconds remaining.");
     }
     if (count && beat !== r.roundId + t) {
       beat = r.roundId + t;
@@ -704,15 +707,16 @@
       return;
     }
     if(el.id==="soundtest"){activateAudio(true);return;}
+    if(el.id==="sirtest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("Right then, a fresh round.","sir-intro_01");return;}
     if(el.id==="gentlemantest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("Right. Another round.","gentleman-intro_01");return;}
     if(el.id==="voicetest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("Milton Crank speaking. If you can hear me, please stop arguing. For five seconds.");return;}
     if(a==="host-reaction"){
       activateAudio(false);
-      const event=gentlemanEvent(r);
+      const event=recordedHostEvent(r);
       if(event){
-        if(lastGentlemanReaction?.round===r.roundId && lastGentlemanReaction.event===event)
-          playJudgeClip(lastGentlemanReaction.fallback,lastGentlemanReaction.clip);
-        else playGentleman(event,r);
+        if(lastRecordedHostReaction?.round===r.roundId && lastRecordedHostReaction.host===r.c.host && lastRecordedHostReaction.event===event)
+          playJudgeClip(lastRecordedHostReaction.fallback,lastRecordedHostReaction.clip);
+        else playRecordedHost(event,r);
       }
       return;
     }

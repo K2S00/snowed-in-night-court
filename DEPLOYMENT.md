@@ -136,3 +136,13 @@ angry Milton counting joke is restricted to unsuccessful completed number
 rounds, and remains available in the recording test. Other hearings use the
 generic opening. Exact dynamic rulings and game instructions remain available
 via the read-aloud controls. No newly generated recordings or credit costs.
+
+## Sir Absolutely Not recorded voice (2.0.6)
+
+Sixteen original Frederick Surrey recordings (Eleven v4, British, stability 30%).
+Both recorded hosts now share the same outcome guards with independent variant
+rotation. Sir Absolutely Not only reacts to real game events, including genuine
+ten-second answer timers and confirmed boo events. Court dialogue remains
+Milton's responsibility; the exact displayed rules, scores and rulings are
+unchanged. Sound settings contain a dedicated voice test for each recorded host.
+The clips are bundled locally, with no per-play Artlist charges.

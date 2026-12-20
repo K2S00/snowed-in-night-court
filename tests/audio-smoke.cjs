@@ -11,7 +11,7 @@ const storage=new Map();
 const localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
 const window={addEventListener(){},speechSynthesis:{cancel(){},getVoices(){return[]},speak(u){spoken.push(u.text);u.onstart?.()}},SpeechSynthesisUtterance:Speech,SNOW_STATIC_ONLY:false};
 const ctx={document:doc,window,Audio,SpeechSynthesisUtterance:Speech,localStorage,console,setInterval(){},setTimeout(){},clearTimeout(){},location:{origin:"https://example.com"},crypto:globalThis.crypto,Date,Math};
-vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,"app.js"),"utf8").replace(/\}\)\(\);\s*$/, "window.testVerdictClip=verdictClip;window.testJudgeClip=playJudgeClip;window.testGentlemanEvent=gentlemanEvent;window.testGentlemanClip=gentlemanClip;window.testGentlemanTimer=gentlemanTimer;})();"),ctx);
+vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,"app.js"),"utf8").replace(/\}\)\(\);\s*$/, "window.testVerdictClip=verdictClip;window.testJudgeClip=playJudgeClip;window.testGentlemanEvent=recordedHostEvent;window.testGentlemanClip=recordedHostClip;window.testGentlemanTimer=recordedHostTimer;})();"),ctx);
 assert(main.innerHTML.includes("Snowed In"));
 (async()=>{
 await events.click({target:{id:"audio",dataset:{}}});
@@ -54,7 +54,7 @@ assert.equal(event({phase:"done",score:[3,4]}),"champion");
 assert.equal(event({c:{host:0}}),null);
 assert.equal(event({locked:true}),null);
 assert.equal(window.testGentlemanTimer({...v,phase:"play",end:123},10),true);
-for(const extra of [{sent:true},{manual:true},{offline:true},{g:5},{g:1},{g:8},{g:2,i:0,role:0},{clue:true},{c:{host:2}}])
+for(const extra of [{sent:true},{manual:true},{offline:true},{g:5},{g:1},{g:8},{g:2,i:0,role:0},{clue:true},{c:{host:0}},{court:{stage:"pleas"}}])
   assert.equal(window.testGentlemanTimer({...v,phase:"play",end:123,...extra},10),false);
 assert.equal(window.testGentlemanTimer({...v,phase:"play",end:123},9),false);
 for(const family of ["intro","win","wrong","timer","boo","wheel","champion","tie"]){
@@ -67,11 +67,44 @@ for(const family of ["intro","win","wrong","timer","boo","wheel","champion","tie
     assert.equal(played.at(-1),"/audio/"+clip+".mp3");
   }
 }
-assert.equal(window.testGentlemanClip("wrong",{g:1}),"gentleman-wrong_01");
+assert.equal(window.testGentlemanClip("wrong",{g:1,c:{host:1}}),"gentleman-wrong_01");
 await events.click({target:{id:"gentlemantest",dataset:{}}});
 assert.equal(played.at(-1),"/audio/gentleman-intro_01.mp3");
 assert.match(status.textContent,/Underwhelming Gentleman/);
-console.log("PASS all sixteen host recordings, event selection, timer guard, alternate voices and sound test");
+const sir={...v,c:{host:2}};
+const sirEvent=x=>window.testGentlemanEvent({...sir,...x});
+assert.equal(sirEvent({}),"intro");
+assert.equal(sirEvent({phase:"result",w:[true,false],passed:[false,false]}),"win");
+assert.equal(sirEvent({phase:"result",w:[false,false],passed:[false,false]}),"wrong");
+for(let g=0;g<9;g++){
+  assert.equal(sirEvent({phase:"result",g,w:[false,false],passed:[false,false]}),[0,2,3,4,6,7].includes(g)?"wrong":null);
+  assert.equal(sirEvent({phase:"result",g,w:[false,false],passed:[false,false],answered:[true,false]}),null);
+}
+assert.equal(sirEvent({phase:"result",w:[false,false],passed:[true,false]}),null);
+assert.equal(sirEvent({phase:"result",w:[false,false],passed:[false,false],court:{stage:"verdict"}}),null);
+assert.equal(sirEvent({phase:"event",event:-1}),null);
+assert.equal(sirEvent({phase:"event",event:2}),"wheel");
+assert.equal(sirEvent({phase:"done",score:[3,3]}),"tie");
+assert.equal(sirEvent({phase:"done",score:[3,4]}),"champion");
+assert.equal(sirEvent({locked:true}),null);
+assert.equal(window.testGentlemanTimer({...sir,phase:"play",end:123},10),true);
+for(const extra of [{sent:true},{manual:true},{offline:true},{g:5},{g:1},{g:8},{g:2,i:0,role:0},{clue:true},{court:{stage:"pleas"}}])
+  assert.equal(window.testGentlemanTimer({...sir,phase:"play",end:123,...extra},10),false);
+for(const family of ["intro","win","wrong","timer","boo","wheel","champion","tie"]){
+  for(let i=1;i<=2;i++){
+    const clip="sir-"+family+"_0"+i;
+    assert.equal(window.testGentlemanClip(family,sir),clip);
+    const data=fs.readFileSync(path.join(root,"audio",clip+".mp3"));
+    assert(data.length>10000);
+    assert(data.toString("ascii",0,3)==="ID3" || (data[0]===255 && (data[1]&224)===224));
+    window.testJudgeClip("fallback",clip);
+    assert.equal(played.at(-1),"/audio/"+clip+".mp3");
+  }
+}
+await events.click({target:{id:"sirtest",dataset:{}}});
+assert.equal(played.at(-1),"/audio/sir-intro_01.mp3");
+assert.match(status.textContent,/Sir Absolutely Not/);
+console.log("PASS all 32 host recordings, event selection, timer guard, alternate voices and sound tests");
 const verdict=(finding,a,b,w=[false,true],source="Rules-based",stage="verdict")=>window.testVerdictClip({stage,source,finding,verdict:"Actual ruling",claims:[{type:a},{type:b}]},w);
 assert.equal(verdict("timing",1,3),"verdict_timing_01");
 assert.equal(verdict("etiquette",4,2),"verdict_etiquette_01");
