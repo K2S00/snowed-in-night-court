@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#130c24" />
+    <title>Snowed In &amp; Unsupervised</title>
+    <link rel="stylesheet" href="/style.css?v=court2" />
+  </head>
+  <body>
+    <header>
+      <b>✳ &nbsp; SNOWED IN</b><button id="audio">♫ Enable sound</button>
+    </header>
+    <aside hidden aria-label="Audio settings">
+      <label>Volume<input id="vol" type="range" max="100" value="70" /></label
+      ><label>Mute<input type="checkbox" id="mute" /></label
+      ><label>Room tone<input type="checkbox" id="ambient" /></label><label>Host voice<input type="checkbox" id="voice" checked /></label><button id="soundtest" type="button">Test sound &amp; host</button><button id="voicetest" type="button">Test judge voice only</button><div id="audio-status" class="muted" role="status">Tap the test on each phone. Check iPhone media volume if silent.</div>
+    </aside>
+    <main></main>
+    <dialog>
+      <button id="close">Close ×</button>
+      <article></article>
+    </dialog>
+    <script src="/engine.js?v=court2"></script>
+    <script src="/app.js?v=court2"></script>
+  </body>
+</html>

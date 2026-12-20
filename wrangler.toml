@@ -1,0 +1,21 @@
+# Creates a new deployment. Deliberately does not replace the original Worker.
+name = "snowed-in-night-court"
+main = "worker.js"
+compatibility_date = "2026-12-19"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+# Optional inference is only called if BOTH players opt in, with a 12-case per-room cap.
+[ai]
+binding = "AI"

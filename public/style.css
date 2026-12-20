@@ -1,0 +1,307 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: auto;
+  max-width: 660px;
+  min-height: 100vh;
+  padding: 0 18px 40px;
+  font: 17px/1.45 system-ui;
+  color: #fff6ff;
+  background:
+    radial-gradient(ellipse at 15% 0%, #50206088, transparent 54%),
+    radial-gradient(ellipse at 100% 60%, #390c4177, transparent 50%), #10091e;
+  background-attachment: fixed;
+}
+header,
+aside,
+label,
+.row,
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+header {
+  padding: 14px 0;
+  border-bottom: 1px solid #ffffff22;
+  margin-bottom: 24px;
+}
+b,
+small,
+summary {
+  color: #ffc264;
+}
+header b,
+small {
+  font-size: 12px;
+  letter-spacing: 2px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+header button,
+nav button {
+  background: transparent;
+  border: 1px solid #735580;
+  font-size: 14px;
+}
+aside {
+  flex-wrap: wrap;
+}
+aside[hidden] {
+  display: none;
+}
+h1,
+h2,
+p {
+  margin: 10px 0 18px;
+}
+h1 {
+  font-size: clamp(40px, 10vw, 72px);
+  line-height: 0.96;
+  letter-spacing: -0.065em;
+}
+em {
+  font: italic bold 0.95em Georgia;
+  color: #ff79c6;
+  text-shadow: 0 0 25px #f03c9677;
+}
+h2 {
+  font-size: clamp(24px, 6vw, 34px);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+main,
+dialog {
+  overflow-wrap: anywhere;
+}
+section,
+dialog,
+details {
+  border: 1px solid #62426e;
+  border-radius: 21px;
+  background: linear-gradient(130deg, #311b45, #1d112e);
+  padding: 18px;
+  margin: 15px 0;
+  box-shadow: 0 14px 48px #06031055;
+}
+dialog {
+  width: min(95%, 620px);
+  margin: auto;
+  color: white;
+  max-height: 90dvh;
+}
+dialog::backdrop {
+  background: #080213ce;
+}
+summary {
+  cursor: pointer;
+  padding: 4px;
+}
+details details {
+  padding: 12px;
+}
+label {
+  font-size: 15px;
+  margin: 10px 0;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: white;
+  background: #170d26;
+  border: 1px solid #735580;
+  border-radius: 13px;
+  min-height: 46px;
+  padding: 10px;
+  min-width: 0;
+  max-width: 62%;
+}
+input[type="number"] {
+  width: 84px;
+}
+input[type="checkbox"] {
+  width: 22px;
+  accent-color: #ff53ae;
+}
+button {
+  width: 100%;
+  max-width: none;
+  margin: 5px 0;
+  cursor: pointer;
+  background: #432755;
+  font-weight: 650;
+  touch-action: manipulation;
+}
+button:hover,
+button.on {
+  border-color: #ff82d0;
+  background: #5e3069;
+}
+button:active {
+  transform: scale(0.98);
+}
+button:disabled {
+  opacity: 0.5;
+}
+header button,
+#close {
+  width: auto;
+}
+button.hot {
+  background: linear-gradient(105deg, #ff60b0, #ff9879);
+  color: #230b23;
+  border: none;
+  box-shadow: 0 6px 25px #fb48982b;
+  padding: 15px;
+}
+button.alt {
+  color: #ffc264;
+  background: transparent;
+}
+button.pick {
+  padding: 17px;
+  text-align: left;
+}
+.score {
+  flex: 1;
+  min-width: 0;
+  border-top: 2px solid #ff63bf;
+  padding: 8px;
+  background: #ffffff08;
+  border-radius: 6px;
+}
+.score:last-child {
+  border-color: #ffc264;
+}
+.score strong {
+  display: block;
+  font-size: 32px;
+}
+.center {
+  text-align: center;
+}
+.score small.big {
+  font-size: 21px;
+  display: inline-block;
+}
+.score {
+  font-size: 16px;
+}
+.big {
+  font-weight: 900;
+  font-size: clamp(32px, 9vw, 56px);
+  letter-spacing: 0.06em;
+  color: #ffbf5e;
+  animation: pop 0.5s;
+}
+#clock {
+  font-weight: 800;
+  color: #ffbe75;
+}
+#tap {
+  height: 210px;
+  font-size: 36px;
+}
+.go {
+  background: #70ffd5 !important;
+  color: #160e28;
+}
+.disc {
+  margin: auto;
+  width: 160px;
+  aspect-ratio: 1;
+  border: 7px double gold;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    #ff64b2 0deg 20deg,
+    #652981 20deg 40deg,
+    #ffb455 40deg 60deg
+  );
+  animation: spin 2s ease-out forwards;
+}
+.disc:after {
+  content: "✳";
+  display: block;
+  margin: 41px auto;
+  width: 66px;
+  background: #201032;
+  border-radius: 100%;
+  font-size: 44px;
+}
+svg {
+  width: 105px;
+  float: right;
+  margin: -10px 0 0 -30px;
+  filter: drop-shadow(0 0 9px #fe3a99aa);
+}
+.muted {
+  color: #c8b5d6;
+  font-size: 15px;
+}
+.host {
+  border-left: 3px solid #f86abb;
+  padding-left: 14px;
+  margin: 18px 0;
+}
+.host p {
+  margin: 4px 0;
+}
+nav {
+  margin-top: 22px;
+}
+#err {
+  color: #ffd07c;
+}
+@keyframes spin {
+  to {
+    transform: rotate(var(--turn));
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0.2;
+    transform: scale(0.7);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+  }
+}
+
+/* Mobile controls and readable layout */
+body { padding-bottom: max(32px, env(safe-area-inset-bottom)); }
+nav { flex-wrap: wrap; }
+nav button { flex: 1 1 28%; }
+aside label { flex: 1 1 135px; }
+aside #soundtest { flex: 1 1 100%; }
+#vol { min-width: 100px; }
+@media(max-width: 390px) {
+  body { padding-inline: 12px; }
+  section, details { padding: 14px; }
+  label { gap: 7px; }
+  input, select { max-width: 60%; }
+}
+
+a { color: #ffb6e0; text-underline-offset: 3px; }
+
+/* Petty Court and sound controls */
+#audio-status { width:100%; line-height:1.4; padding:4px 0; }
+.audio-replay { width:auto; padding:9px 14px; color:#ffc264; font-size:14px; background:transparent; }
+.court-invite { border-top:1px solid #8b618b; margin-top:16px; padding:12px 0 0; }
+.court-invite span { font-size:13px; color:#d7bbdc; }
+.court-button { color:#ffd184; border:1px solid #d9a65a; background:#342143; font-size:17px; }
+.court { margin-top:10px; padding:16px; border:1px solid #d9a65a; border-radius:15px; background:linear-gradient(135deg,#321f37,#1b1229); }
+.court-heading h2 { color:#ffd184; margin:8px 0; }
+.court-heading p { margin:0 0 12px; }
+.court-status { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0; }
+.court-status span { padding:6px 10px; border-radius:8px; background:#ffffff0e; font-size:13px; }
+.court textarea { width:100%; font:inherit; color:#fff; background:#160d22; border:1px solid #9673a4; border-radius:12px; padding:12px; resize:vertical; }
+.court-opt { justify-content:flex-start; align-items:center; }
+.court-opt input { min-height:24px; }
+.court-stamp { color:#ffd184; font-size:13px; font-weight:800; letter-spacing:3px; margin:16px 0 6px; }
+.court-closed { padding:10px; }
+@media(max-width:390px) { .court { padding:12px; } header b {font-size:11px;} }
