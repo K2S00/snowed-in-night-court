@@ -146,3 +146,13 @@ ten-second answer timers and confirmed boo events. Court dialogue remains
 Milton's responsibility; the exact displayed rules, scores and rulings are
 unchanged. Sound settings contain a dedicated voice test for each recorded host.
 The clips are bundled locally, with no per-play Artlist charges.
+
+
+## Professor Bureaucracy recorded voice (2.0.7)
+
+Sixteen approved original synthetic ElevenLabs v4 recordings are bundled in
+public/audio/professor-*.mp3. Professor uses the shared event guards; his
+knowledge-specific win reactions are limited to completed question games.
+Sound settings include a Professor voice test. Milton continues to handle
+court, and all exact dynamic instructions and scores remain authoritative.
+No additional generation or provider calls occur during playback.

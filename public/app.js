@@ -181,7 +181,7 @@
     if(!audioArmed || !$("#voice").checked || $("#mute").checked || num("vol")<=0)return;
     stopJudgeClip();
     const id=judgePlaybackId;
-    const recordedHost=clip.startsWith("gentleman-")?"The Underwhelming Gentleman":clip.startsWith("sir-")?"Sir Absolutely Not":null;
+    const recordedHost=clip.startsWith("professor-")?"Professor Bureaucracy":clip.startsWith("gentleman-")?"The Underwhelming Gentleman":clip.startsWith("sir-")?"Sir Absolutely Not":null;
     window.speechSynthesis?.cancel();
     const failed=()=>{
       if(id!==judgePlaybackId)return;
@@ -387,7 +387,7 @@
     });
   }
   // Recordings only supplement the real game data; rules and exact scores stay readable.
-  const recordedHostPrefix=v=>v?.c?.host===1?"gentleman":v?.c?.host===2?"sir":null;
+  const recordedHostPrefix=v=>v?.c?.host===0?"professor":v?.c?.host===1?"gentleman":v?.c?.host===2?"sir":null;
   const recordedHostVariants={intro:2,win:2,wrong:2,timer:2,boo:2,wheel:2,champion:2,tie:2};
   var recordedHostLast={}, lastBooRound="", lastTimerKey="", lastRecordedHostReaction=null;
   function recordedHostEvent(v) {
@@ -395,7 +395,11 @@
     if(v.phase==="ready")return "intro";
     if(v.phase==="result"){
       if(!Array.isArray(v.w)||!Array.isArray(v.passed)||v.passed.some(Boolean))return null;
-      if(v.w.some(Boolean))return "win";
+      if(v.w.some(Boolean)){
+        // Professor’s successful-answer jokes refer to actual knowledge, not reflex or personal games.
+        if(v.c.host===0 && (![0,2,3,4,6,7].includes(v.g) || !v.answered?.some(Boolean)))return null;
+        return "win";
+      }
       // No winner is not necessarily an incorrect answer: laughs may tie,
       // reflex games may time out, and personal prompts may be declined.
       if(![0,2,3,4,6,7].includes(v.g) || !Array.isArray(v.answered) || !v.answered.every(Boolean))return null;
@@ -707,6 +711,7 @@
       return;
     }
     if(el.id==="soundtest"){activateAudio(true);return;}
+    if(el.id==="professortest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("Well, they asked me to host this thing.","professor-intro_01");return;}
     if(el.id==="sirtest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("Right then, a fresh round.","sir-intro_01");return;}
     if(el.id==="gentlemantest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("Right. Another round.","gentleman-intro_01");return;}
     if(el.id==="voicetest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("Milton Crank speaking. If you can hear me, please stop arguing. For five seconds.");return;}
