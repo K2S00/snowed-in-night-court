@@ -3,17 +3,19 @@ const root=path.join(__dirname,"../public");
 const events={},played=[],spoken=[],audioNodes={};
 function fake(id,props={}){return audioNodes[id]={id,dataset:{},value:"",checked:false,hidden:false,textContent:"",innerHTML:"",setAttribute(){},...props};}
 const main=fake("main"), aside=fake("aside",{hidden:true}), audio=fake("#audio"),
-vol=fake("#vol",{value:"70"}),mute=fake("#mute"), ambient=fake("#ambient"),voice=fake("#voice",{checked:true}),status=fake("#audio-status"),modal=fake("dialog",{open:false,close(){this.open=false},showModal(){this.open=true}});
+vol=fake("#vol",{value:"70"}),mute=fake("#mute"), voice=fake("#voice",{checked:true}),status=fake("#audio-status"),modal=fake("dialog",{open:false,close(){this.open=false},showModal(){this.open=true}});
 const host=fake("#host",{value:"0"});
 const doc={querySelector:id=>audioNodes[id]||null,querySelectorAll:()=>[],addEventListener:(k,f)=>events[k]=f};
 class Audio{play(){played.push(this.src);return Promise.resolve()}pause(){}}
 class Speech{constructor(t){this.text=t}}
-const storage=new Map();
+const storage=new Map([["snowAudio",JSON.stringify({vol:70,mute:false,ambient:true,voice:true})]]);
 const localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
 const window={addEventListener(){},speechSynthesis:{cancel(){},getVoices(){return[]},speak(u){spoken.push(u.text);u.onstart?.()}},SpeechSynthesisUtterance:Speech,SNOW_STATIC_ONLY:false};
 const ctx={document:doc,window,Audio,SpeechSynthesisUtterance:Speech,localStorage,console,setInterval(){},setTimeout(){},clearTimeout(){},location:{origin:"https://example.com"},crypto:globalThis.crypto,Date,Math};
 vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,"app.js"),"utf8").replace(/\}\)\(\);\s*$/, "window.testReceive=receive;window.testVerdictClip=verdictClip;window.testJudgeClip=playJudgeClip;window.testGentlemanEvent=recordedHostEvent;window.testGentlemanClip=recordedHostClip;window.testGentlemanTimer=recordedHostTimer;})();"),ctx);
 assert(main.innerHTML.includes("Snowed In"));
+assert(!/drone|#ambient|frequency\.value = 98/.test(fs.readFileSync(path.join(root,"app.js"),"utf8")));
+assert(!fs.readFileSync(path.join(root,"index.html"),"utf8").includes("Room tone"));
 (async()=>{
 await events.click({target:{id:"audio",dataset:{}}});
 assert.equal(aside.hidden,false);

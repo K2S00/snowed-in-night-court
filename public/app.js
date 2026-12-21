@@ -145,7 +145,6 @@
   var lastSound = "";
   var ctx;
   var gain;
-  var drone;
   var audioArmed=false, fallbackPlayer, judgePlayer, judgePlaybackId=0, courtDraftKey="", courtDraft={type:5,text:"",ai:false};
   const courtTypes=["Ambiguous answer","Timing / technical issue","Unclear rules","The game's recording is correct","Basic etiquette","Other petty grievance"];
   const judgeName="Milton Crank";
@@ -158,7 +157,7 @@
     b.setAttribute("aria-pressed",String(audioArmed&&!$("#mute").checked));
   }
   function rememberAudio() {
-    try { localStorage.setItem("snowAudio",JSON.stringify({vol:num("vol"),mute:$("#mute").checked,ambient:$("#ambient").checked,voice:$("#voice").checked})); } catch {}
+    try { localStorage.setItem("snowAudio",JSON.stringify({vol:num("vol"),mute:$("#mute").checked,voice:$("#voice").checked})); } catch {}
   }
   function mediaClip(k) {
     if($("#mute").checked || num("vol")<=0)return;
@@ -284,18 +283,7 @@
       stopJudgeClip();
     }
     if(judgePlayer)judgePlayer.volume=$("#mute").checked?0:num("vol")/100;
-    if (drone) {
-      try { drone.stop(); } catch {}
-      drone = null;
-    }
-    if ($("#ambient").checked && ctx && audioArmed) {
-      drone = ctx.createOscillator();
-      drone.frequency.value = 98;
-      const g = ctx.createGain();
-      g.gain.value = 0.025;
-      drone.connect(g).connect(gain);
-      drone.start();
-    }
+
   }
   $("aside").oninput = () => {
     volume(); audioButton(); rememberAudio();
@@ -303,7 +291,7 @@
   };
   try {
     const a=JSON.parse(localStorage.getItem("snowAudio")||"null");
-    if(a){ $("#vol").value=a.vol; $("#mute").checked=!!a.mute; $("#ambient").checked=!!a.ambient; $("#voice").checked=a.voice!==false; }
+    if(a){ $("#vol").value=a.vol; $("#mute").checked=!!a.mute; $("#voice").checked=a.voice!==false; }
   } catch {}
   var sounds = {
     count: [440],

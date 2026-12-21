@@ -186,3 +186,8 @@ verdicts cannot be canceled or rerolled after they have been issued. Existing
 Milton recordings supply reactions, while the exact verdict and score changes
 are displayed. AI-assisted hearings are removed; no inference binding or
 runtime speech is used. One hearing per completed round, as before.
+
+## Background audio cleanup (2.0.10)
+
+Removed the continuous 98 Hz room-tone oscillator and its preference, including
+legacy saved settings. Only recorded dialogue and short event sound effects remain.
