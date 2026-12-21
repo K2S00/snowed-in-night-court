@@ -169,8 +169,8 @@
       fallbackPlayer.src="/audio/"+k+".wav";
       fallbackPlayer.volume=num("vol")/100;
       const play=fallbackPlayer.play();
-      if(play?.catch)play.catch(()=>audioStatus("Sound was blocked. Tap Test sound again and check your media volume."));
-    }catch{audioStatus("Sound was blocked. Tap Test sound again.");}
+      if(play?.catch)play.catch(()=>audioStatus("Sound was blocked. Check your media volume and sound settings."));
+    }catch{audioStatus("Sound was blocked. Check your sound settings.");}
   }
   // The approved Milton recording is bundled locally; no generation request is made.
   function stopJudgeClip() {
@@ -185,7 +185,7 @@
     
     const failed=()=>{
       if(id!==judgePlaybackId)return;
-      audioStatus("Recording unavailable. Text remains visible; you can retry the recording.");
+      audioStatus("Voice playback was blocked or unavailable. Select a host or replay the reaction to retry.");
     };
     try {
       judgePlayer ||= new Audio();
@@ -211,7 +211,7 @@
     if(test) {
       // Direct gesture plays a bundled file, independent of the AudioContext.
       mediaClip("win");
-      audioStatus("Sound enabled. You should hear a chime. Use a named voice test to hear a recording.");
+      audioStatus("Sound enabled. You should hear a chime. Select your host to hear their introduction.");
     }
   }
 
@@ -336,6 +336,7 @@
     // The actual ruling category comes from the same engine that writes its finding.
     // Unknown/older sessions, AI rulings and unavailable recordings remain on-screen.
     if(!c || c.source!=="Rules-based" || c.stage!=="verdict" || !c.verdict)return null;
+    if(["favor","fine","bonus","dismissed"].includes(c.finding))return "court_close_01";
     if(c.finding==="timing")return "verdict_timing_01";
     if(c.finding==="etiquette")return "verdict_etiquette_01";
     if(c.finding==="ambiguity"){
@@ -409,11 +410,11 @@
     if(c.stage==="pleas"){
       const status='<div class="court-status">'+r.names.map((n,j)=>'<span>'+esc(n)+(c.submitted[j]?' • Filed':' • Preparing case')+'</span>').join('')+'</div>';
       if(c.submitted[i])return '<div class="court">'+head+status+'<h3>Case filed.</h3><p>Waiting for your opponent. The question cannot advance yet.</p>'+btn("court-cancel","Withdraw hearing","alt")+'</div>';
-      return '<div class="court">'+head+status+'<p>State your version of events. Both sides will be heard before the verdict.</p>'+select("court-type","Grounds of objection",courtTypes,courtDraft.type)+'<label for="court-text">Your side</label><textarea id="court-text" maxlength="480" rows="4" placeholder="Your very important complaint…">'+esc(courtDraft.text)+'</textarea>'+(r.courtAI?'<label class="court-opt"><input type="checkbox" id="court-ai" '+(courtDraft.ai?'checked':'')+'/> Use the AI-assisted judge</label><p class="muted">Only if both agree. Statements go to Cloudflare for a playful verdict. Do not include private details.</p>':'<p class="muted">The rules-based judge uses the objection category and recorded result.</p>')+btn("court-submit","File my case","hot")+btn("court-cancel","Never mind • back to game","alt")+'</div>';
+      return '<div class="court">'+head+status+'<p>State your version of events. Both sides will be heard before the verdict.</p>'+select("court-type","Grounds of objection",courtTypes,courtDraft.type)+'<label for="court-text">Your side</label><textarea id="court-text" maxlength="480" rows="4" placeholder="Your very important complaint…">'+esc(courtDraft.text)+'</textarea>'+'<p class="muted">Milton can award or deduct points. Court rulings are final.</p>' +btn("court-submit","File my case","hot")+btn("court-cancel","Never mind • back to game","alt")+'</div>';
     }
     if(c.stage==="deliberating")return '<div class="court">'+head+'<h3>The Court is deliberating…</h3><p>Milton is looking for a reason to be annoyed. Please hold.</p>'+btn("court-cancel","Withdraw hearing","alt")+'</div>';
     if(c.stage==="verdict"){
-      return '<div class="court">'+head+'<div class="court-stamp">VERDICT</div><p>'+esc(c.verdict)+'</p><small>'+esc(c.source)+' • no points changed</small>'+(verdictClip(c,r.w)?btn("court-reaction","Replay Milton’s reaction","alt"):"")+(c.claims?'<details><summary>View both statements</summary>'+c.claims.map((q,j)=>'<p><b>'+esc(r.names[j])+'</b> — '+esc(courtTypes[q.type])+': '+esc(q.text)+'</p>').join('')+'</details>':'')+(c.ack?'<p>Waiting for the other player to continue.</p>':btn("court-done","Accept and return to game"))+btn("court-cancel","Dismiss hearing","alt")+'</div>';
+      return '<div class="court">'+head+'<div class="court-stamp">VERDICT</div><p>'+esc(c.verdict)+'</p><small>'+esc(c.source)+' • '+(c.delta||[0,0]).map((v,j)=>esc(r.names[j])+': '+(v>0?'+':'')+v).join(' / ')+'</small>'+(verdictClip(c,r.w)?btn("court-reaction","Replay Milton’s reaction","alt"):"")+(c.claims?'<details><summary>View both statements</summary>'+c.claims.map((q,j)=>'<p><b>'+esc(r.names[j])+'</b> — '+esc(courtTypes[q.type])+': '+esc(q.text)+'</p>').join('')+'</details>':'')+(c.ack?'<p>Waiting for the other player to continue.</p>':btn("court-done","Accept and return to game"))+'</div>';
     }
     return '';
   }
@@ -422,9 +423,13 @@
     if(r.court.stage==="closed" && r.court.verdict)return '<details class="court-closed"><summary>Court verdict</summary><p>'+esc(r.court.verdict)+'</p>'+'</details>';
     return "";
   }
+  function hostChoices(host) {
+    const selected=host>=0&&host<4?host:0;
+    return '<fieldset><legend>Choose your host</legend><input type="hidden" id="host" value="'+selected+'"><div class="host-choices">'+hosts.slice(0,4).map((name,i)=>'<button type="button" data-action="choose-host" data-host="'+i+'" aria-pressed="'+(i===selected)+'" class="'+(i===selected?'on':'')+'">'+esc(name)+'</button>').join('')+'</div><p class="muted">Judge Milton Crank presides over disputes, whichever host you choose.</p></fieldset>';
+  }
   function settings(c) {
     const group = (k, t, items) => "<details><summary>" + t + "</summary><p class=muted>0 disables \u2022 5 most frequent</p>" + items.map((x, i) => input(k + i, x, c[k][i], "number", "min=0 max=5")).join("") + "</details>";
-    return select("preset", "Preset", presets, c.preset) + select("host", "Host", hosts, c.host) + select("onlygame", "Play", ["Mixed games", ...titles.map(t=>t==="Straight Face Duel"?"Pickup Line / Straight Face Duel":t)], c.games.filter(Boolean).length===1 ? c.games.findIndex(Boolean)+1 : 0) + select(
+    return select("preset", "Preset", presets, c.preset) + hostChoices(c.host) + select("onlygame", "Play", ["Mixed games", ...titles.map(t=>t==="Straight Face Duel"?"Pickup Line / Straight Face Duel":t)], c.games.filter(Boolean).length===1 ? c.games.findIndex(Boolean)+1 : 0) + select(
       "len",
       "Length",
       ["15 minutes", "30 minutes", "60 minutes", "Round limit", "Endless"],
@@ -584,16 +589,16 @@
       courtDraft={type:num("court-type"),text:val("court-text"),ai:!!$("#court-ai")?.checked};
     }
     if(modal.open) modal.close();
-    const p = r.phase, done = p === "done";
+    const p = r.phase, done = p === "done", displayedDelta=r.court?.delta||r.delta;
     if (p === "waiting") {
       main.innerHTML = "<section class=center><small>Private room code</small><div class=big>" + code + "</div>Open this site on the other device and choose Join.</section>" + btn("leave", "Exit");
       return;
     }
     main.innerHTML = "<div class=row><small>" + (r.single ? "Pass & play" : code) + " \xB7 Round " + (r.n + (["result", "event", "done"].includes(p) ? 0 : 1)) + (r.c.rounds ? " / " + r.c.rounds : "") + "</small><span id=session></span></div><div class=row>" + r.names.map(
-      (x, i) => "<div class=score>" + esc(x) + "<strong>" + r.score[i] + (r.delta ? "<small class=big> " + (r.delta[i] >= 0 ? "+" : "") + r.delta[i] + "</small>" : "") + "</strong><span class=muted>" + r.awards[i] + " \xB7 \u{1F525} " + r.streak[i] + "</span></div>"
+      (x, i) => "<div class=score>" + esc(x) + "<strong>" + r.score[i] + (displayedDelta ? "<small class=big> " + (displayedDelta[i] >= 0 ? "+" : "") + displayedDelta[i] + "</small>" : "") + "</strong><span class=muted>" + r.awards[i] + " \xB7 \u{1F525} " + r.streak[i] + "</span></div>"
     ).join("") + "</div><section>" + (r.offline ? "<h2>Paused \u2022 waiting for reconnect</h2>" : (p === "event" && r.event >= 0 ? spinner() : "") + "<small>" + esc(hosts[r.c.host]) + "</small><h2>" + (done ? "Last orders" : p === "event" ? r.event < 0 ? "Custom Card Paradox" : "Wheel of consequences" : r.title) + "</h2><div class=host>" + esc(r.line) + "</div>" + (!r.locked ? (r.court?.stage==="pleas"?btn("replay","♫ Replay Milton","audio-replay"):"") + (recordedHostEvent(r)?btn("host-reaction","♫ Replay host reaction","audio-replay"):"") : "") + (r.bets ? "<p class=muted>Stakes \xB7 " + r.bets.join(" / ") + (r.duel ? " + duel" : "") + "</p>" : "") + panel()) + "</section>" + (done ? "" : "<nav>" + btn("rules", "Rules") + (!r.locked && !r.offline && !r.proposal && !(r.court && r.court.stage!=="closed") && ["ready", "result", "event"].includes(p) ? btn("pause", r.manual ? "Resume" : "Pause") + (["ready","result"].includes(p) ? btn("settings", "Games & settings") : "") + btn("end", "End") : "") + btn("leave", "Lobby") + "</nav>");
-    const id = r.roundId + p + (r.court?.stage||"") + (r.court?.stage==="pleas" && r.court.submitted.some(Boolean) ? ":waiting" : "");
-    if (lastSound !== id && !r.locked && !r.offline && !r.manual && !r.proposal) {
+    const id = r.roundId + ":" + r.c.host + ":" + p + (r.court?.stage||"") + (r.court?.stage==="pleas" && r.court.submitted.some(Boolean) ? ":waiting" : "");
+    if (lastSound !== id && audioArmed && !r.locked && !r.offline && !r.manual && !r.proposal) {
       lastSound = id;
       if(r.court?.stage!=="pleas")stopJudgeClip();
       const hostEvent=recordedHostEvent(r);
@@ -606,7 +611,7 @@
         const clip=verdictClip(r.court,r.w);
         if(clip)playJudgeClip(r.court.verdict,clip);else audioStatus("Milton’s exact ruling is displayed on screen.");
       }
-      else if(p==="result" && r.court?.stage==="closed"){playJudgeClip("We're done. Please move on.","court_close_01");}
+      else if(p==="result" && r.court?.stage==="closed" && !r.court.verdict){playJudgeClip("We're done. Please move on.","court_close_01");}
       else if(hostEvent)playRecordedHost(hostEvent,r);
       if (p === "count") {stopJudgeClip();}
       if (p === "result"&&!r.court)
@@ -652,8 +657,11 @@
   }
   setInterval(update, 35);
   document.addEventListener("change", (e) => {
-    if (e.target.id === "preset")
-      $("#config").innerHTML = settings(config(num("preset")));
+    if (e.target.id === "preset"){
+      const host=num("host"), next=config(num("preset"));
+      next.host=Number.isInteger(host)&&host>=0&&host<4?host:0;
+      $("#config").innerHTML=settings(next);
+    }
     if(e.target.id==="onlygame") {
       const game=num("onlygame")-1;
       const weights=game<0?config(num("preset")).games:titles.map((_,i)=>i===game?5:0);
@@ -672,16 +680,23 @@
     if(el.id==="audio"){
       const first=!audioArmed;
       $("aside").hidden=!$("aside").hidden;
-      if(first){$("aside").hidden=false;activateAudio(true);}
+      if(first){$("aside").hidden=false;activateAudio(false);if(r&&!r.locked&&!r.offline){lastSound="";render();}}
       else audioButton();
       return;
     }
-    if(el.id==="soundtest"){activateAudio(true);return;}
-    if(el.id==="professortest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("Well, they asked me to host this thing.","professor-intro_01");return;}
-    if(el.id==="pettytest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("New round.","petty-intro_01");return;}
-    if(el.id==="sirtest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("Right then, a fresh round.","sir-intro_01");return;}
-    if(el.id==="gentlemantest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("Right. Another round.","gentleman-intro_01");return;}
-    if(el.id==="voicetest"){activateAudio(false);$("#voice").checked=true;$("#mute").checked=false;if(!num("vol"))$("#vol").value="70";volume();audioButton();rememberAudio();playJudgeClip("Milton Crank speaking. If you can hear me, please stop arguing. For five seconds.");return;}
+    if(a==="choose-host"){
+      const chosen=Number(el.dataset.host);
+      if(!Number.isInteger(chosen)||chosen<0||chosen>=4||!$("#host"))return;
+      $("#host").value=String(chosen);
+      for(const b of document.querySelectorAll('button[data-action="choose-host"]')){
+        const on=Number(b.dataset.host)===chosen;
+        b.className=on?"on":"";b.setAttribute("aria-pressed",String(on));
+      }
+      if(!r)draft.host=chosen;
+      activateAudio(false);
+      playJudgeClip("",recordedHostPrefix({c:{host:chosen}})+"-intro_01");
+      return;
+    }
     if(a==="host-reaction"){
       activateAudio(false);
       const event=recordedHostEvent(r);
@@ -725,7 +740,10 @@
         return;
       }
       if (a === "start") {
-        if(!audioArmed){activateAudio(false);mediaClip("heart");}
+        activateAudio(false);
+        // The click itself unlocks the same player used for later recorded dialogue.
+        if(mode!=="join")playJudgeClip("",recordedHostPrefix({c:{host:num("host")}})+"-intro_01");
+        else if(mode==="join"&&!judgePlayer){judgePlayer=new Audio();judgePlayer.src="/audio/heart.wav";judgePlayer.volume=$("#mute").checked?0:num("vol")/100;judgePlayer.play()?.catch(()=>{});}
         const create = mode !== "join";
         if(mode==="single") { startLocal({create:true,single:true,name:val("name"),partner:val("partner"),c:read()}); return; }
         code = create ? Array.from(
@@ -758,7 +776,7 @@
         connect();
         return;
       }
-      if(a==="court-open"){send("court_open");return;}
+      if(a==="court-open"){activateAudio(false);send("court_open");return;}
       if(a==="court-submit"){
         const statement=val("court-text")?.trim();
         if(!statement)throw Error("Tell the Court your side in one sentence.");

@@ -169,3 +169,20 @@ matched verdicts and closing have their own recordings. Dynamic questions and
 unmatched rulings stay on-screen rather than using inaccurate or synthetic
 audio. No generation requests or credits are used during play. The optional
 unrecorded Menace remains text and effects only.
+
+
+## Chaotic Petty Court and host selection (2.0.9)
+
+Choose one of four recorded hosts directly from the lobby; selecting a host
+plays their introduction and selects them for the match. Sound settings are
+volume and mute controls, not a soundboard. Milton is independent of the chosen
+host and speaks when either player calls court after a round.
+
+The court randomly favors one player in 80% of completed hearings. The favored
+player receives 1–3 points and the other may be fined 1–2 points. Remaining
+cases: 10% both fined, 5% both awarded a point, 5% dismissed. Scores stay
+nonnegative; actual adjustments apply once and update the winner. Court
+verdicts cannot be canceled or rerolled after they have been issued. Existing
+Milton recordings supply reactions, while the exact verdict and score changes
+are displayed. AI-assisted hearings are removed; no inference binding or
+runtime speech is used. One hearing per completed round, as before.

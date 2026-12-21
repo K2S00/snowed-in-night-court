@@ -4,6 +4,7 @@ const events={},played=[],spoken=[],audioNodes={};
 function fake(id,props={}){return audioNodes[id]={id,dataset:{},value:"",checked:false,hidden:false,textContent:"",innerHTML:"",setAttribute(){},...props};}
 const main=fake("main"), aside=fake("aside",{hidden:true}), audio=fake("#audio"),
 vol=fake("#vol",{value:"70"}),mute=fake("#mute"), ambient=fake("#ambient"),voice=fake("#voice",{checked:true}),status=fake("#audio-status"),modal=fake("dialog",{open:false,close(){this.open=false},showModal(){this.open=true}});
+const host=fake("#host",{value:"0"});
 const doc={querySelector:id=>audioNodes[id]||null,querySelectorAll:()=>[],addEventListener:(k,f)=>events[k]=f};
 class Audio{play(){played.push(this.src);return Promise.resolve()}pause(){}}
 class Speech{constructor(t){this.text=t}}
@@ -11,13 +12,13 @@ const storage=new Map();
 const localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
 const window={addEventListener(){},speechSynthesis:{cancel(){},getVoices(){return[]},speak(u){spoken.push(u.text);u.onstart?.()}},SpeechSynthesisUtterance:Speech,SNOW_STATIC_ONLY:false};
 const ctx={document:doc,window,Audio,SpeechSynthesisUtterance:Speech,localStorage,console,setInterval(){},setTimeout(){},clearTimeout(){},location:{origin:"https://example.com"},crypto:globalThis.crypto,Date,Math};
-vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,"app.js"),"utf8").replace(/\}\)\(\);\s*$/, "window.testVerdictClip=verdictClip;window.testJudgeClip=playJudgeClip;window.testGentlemanEvent=recordedHostEvent;window.testGentlemanClip=recordedHostClip;window.testGentlemanTimer=recordedHostTimer;})();"),ctx);
+vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,"app.js"),"utf8").replace(/\}\)\(\);\s*$/, "window.testReceive=receive;window.testVerdictClip=verdictClip;window.testJudgeClip=playJudgeClip;window.testGentlemanEvent=recordedHostEvent;window.testGentlemanClip=recordedHostClip;window.testGentlemanTimer=recordedHostTimer;})();"),ctx);
 assert(main.innerHTML.includes("Snowed In"));
 (async()=>{
 await events.click({target:{id:"audio",dataset:{}}});
 assert.equal(aside.hidden,false);
-assert.equal(played.at(-1),"/audio/win.wav");assert.equal(spoken.length,0,"no generic computer welcome");
-await events.click({target:{id:"voicetest",dataset:{}}});
+assert.equal(played.length,0);assert.equal(spoken.length,0,"no generic computer welcome");
+window.testJudgeClip("", "milton-angry");
 assert.equal(played.at(-1),"/audio/milton-angry.mp3");
 assert.equal(spoken.length,0,"no generic computer welcome");
 assert.match(status.textContent,/recorded voice/);
@@ -68,7 +69,8 @@ for(const family of ["intro","win","wrong","timer","boo","wheel","champion","tie
   }
 }
 assert.equal(window.testGentlemanClip("wrong",{g:1,c:{host:1}}),"gentleman-wrong_01");
-await events.click({target:{id:"gentlemantest",dataset:{}}});
+await events.click({target:{dataset:{action:"choose-host",host:"1"}}});
+assert.equal(host.value,"1");
 assert.equal(played.at(-1),"/audio/gentleman-intro_01.mp3");
 assert.match(status.textContent,/Underwhelming Gentleman/);
 const sir={...v,c:{host:2}};
@@ -101,7 +103,8 @@ for(const family of ["intro","win","wrong","timer","boo","wheel","champion","tie
     assert.equal(played.at(-1),"/audio/"+clip+".mp3");
   }
 }
-await events.click({target:{id:"sirtest",dataset:{}}});
+await events.click({target:{dataset:{action:"choose-host",host:"2"}}});
+assert.equal(host.value,"2");
 assert.equal(played.at(-1),"/audio/sir-intro_01.mp3");
 assert.match(status.textContent,/Sir Absolutely Not/);
 const professor={...v,c:{host:0}};
@@ -128,7 +131,8 @@ for(const family of ["intro","win","wrong","timer","boo","wheel","champion","tie
     assert.equal(played.at(-1),"/audio/"+clip+".mp3");
   }
 }
-await events.click({target:{id:"professortest",dataset:{}}});
+await events.click({target:{dataset:{action:"choose-host",host:"0"}}});
+assert.equal(host.value,"0");
 assert.equal(played.at(-1),"/audio/professor-intro_01.mp3");
 assert.match(status.textContent,/Professor Bureaucracy/);
 const petty={...v,c:{host:3}};
@@ -152,7 +156,8 @@ for(const family of ["intro","win","wrong","timer","boo","wheel","champion","tie
     assert.equal(played.at(-1),"/audio/"+clip+".mp3");
   }
 }
-await events.click({target:{id:"pettytest",dataset:{}}});
+await events.click({target:{dataset:{action:"choose-host",host:"3"}}});
+assert.equal(host.value,"3");
 assert.equal(played.at(-1),"/audio/petty-intro_01.mp3");
 assert.match(status.textContent,/Petty Commissioner/);
 assert(!/speechSynthesis|SpeechSynthesisUtterance/.test(fs.readFileSync(path.join(root,"app.js"),"utf8")),"device TTS code removed completely");
@@ -171,13 +176,35 @@ assert.equal(verdict("unverified",5,5),null);
 assert.equal(verdict(null,1,2),null);
 assert.equal(verdict("timing",1,2,[false,true],"AI-assisted"),null);
 assert.equal(verdict("timing",1,2,[false,true],"Rules-based","deliberating"),null);
-await events.click({target:{id:"soundtest",dataset:{}}});
-assert.equal(played.at(-1),"/audio/win.wav");
+assert(main.innerHTML.includes("Choose your host"));
+assert(!fs.readFileSync(path.join(root,"index.html"),"utf8").includes("Test sound"));
+assert.equal(verdict("favor",1,2),"court_close_01");
 assert.equal(spoken.length,0,"no automatic synthesized speech");
 for(const k of ["win","count","buzz","boo","laugh","curse","heart","crickets","go","gavel"]){
   const f=fs.readFileSync(path.join(root,"audio",k+".wav"));assert.equal(f.toString("ascii",0,4),"RIFF");assert(f.length>1000);
   let peak=0;for(let n=44;n+1<f.length;n+=2)peak=Math.max(peak,Math.abs(f.readInt16LE(n)));
   assert(peak>1000,"audible peak: "+k);
 }
-console.log("PASS direct-gesture sound-test and judge-voice handlers, fallback media playback request, non-silent bundled WAV files");
+// Use real engine views to check hands-free host and court audio.
+vm.runInContext(fs.readFileSync(path.join(root,"engine.js"),"utf8"),ctx);
+const engine=window.SnowEngine;
+const cfg=engine.config();cfg.host=3;cfg.games=cfg.games.map((_,i)=>i===3?5:0);
+let at=Date.now();
+const game=engine.create({single:false,c:cfg,name:"Becky",partner:"Konrad"},at);
+game.names.push("Konrad");game.keys.push(crypto.randomUUID());
+engine.connection(game,0,true,at);engine.connection(game,1,true,at);
+window.testReceive(engine.view(game,0));
+assert.match(played.at(-1),/petty-intro_0[12]\.mp3$/);
+const send=(t,v,seat)=>{const view=engine.view(game,seat);engine.act(game,seat,{i:view.i,phase:view.phase,roundId:view.roundId,eventId:crypto.randomUUID(),type:t,value:v},at);};
+send("ready",{bet:0,duel:false,power:null},0);send("ready",{bet:0,duel:false,power:null},1);
+at+=3100;engine.tick(game,at);send("answer",0,0);send("answer",1,1);
+window.testReceive(engine.view(game,0));assert.equal(game.phase,"result");
+send("court_open",null,1);window.testReceive(engine.view(game,0));
+assert.equal(played.at(-1),"/audio/court_open_02.mp3");
+send("court_submit",{type:5,text:"First objection"},0);window.testReceive(engine.view(game,0));
+assert.equal(played.at(-1),"/audio/court_wait_01.mp3");
+send("court_submit",{type:5,text:"Second objection"},1);window.testReceive(engine.view(game,0));
+assert.equal(played.at(-1),"/audio/court_close_01.mp3");
+console.log("PASS automatic host introduction and Milton opening, waiting and verdict reactions in real game views");
+console.log("PASS direct-gesture host selection and judge-voice handlers, fallback media playback request, non-silent bundled WAV files");
 })().catch(e=>{console.error(e);process.exit(1)});

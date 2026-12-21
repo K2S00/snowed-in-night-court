@@ -46,42 +46,60 @@ let opponent=e.view(court,1);
 assert.equal(opponent.court.claims,null);assert.equal(opponent.court.submitted[0],true);
 event(court,"next",0,1);assert.equal(court.phase,"result");assert.equal(court.ready[1],false);
 event(court,"court_submit",{type:0,text:"I believe the question was ambiguous.",ai:false},1);
-assert.equal(court.court.stage,"verdict");assert(court.court.verdict.includes("official"));
+assert.equal(court.court.stage,"verdict");assert(court.court.verdict.includes("points"));
 assert.equal(e.view(court,1).court.claims[0].text,"The answer was recorded properly.");
-assert.deepEqual(Array.from(court.score),scores);
+assert.deepEqual(Array.from(court.score),scores.map((x,i)=>x+court.court.delta[i]));
+const afterCourt=Array.from(court.score);
+event(court,"court_submit",{type:3,text:"Try again",ai:true},1);
+event(court,"court_cancel",null,1);
+assert.deepEqual(Array.from(court.score),afterCourt);assert.equal(court.court.stage,"verdict");
 event(court,"court_done",null,0);assert.equal(court.court.stage,"verdict");assert.equal(e.view(court,0).court.ack,true);
 event(court,"court_done",null,1);assert.equal(court.court.stage,"closed");
 event(court,"next",0,0);event(court,"next",0,1);assert.equal(court.phase,"ready");assert.equal(court.court,null);
-console.log("PASS court available after round, private arguments, no advance during hearing, verdict and both-player acknowledgement; scores preserved");
+console.log("PASS court available after round, private arguments, no advance during hearing, verdict and both-player acknowledgement; court score changes applied exactly once");
 const skip=playRemote();
 event(skip,"court_open",null,0);event(skip,"court_cancel",null,1);
 assert.equal(skip.court.stage,"closed");event(skip,"next",0,0);event(skip,"next",0,1);assert.equal(skip.phase,"ready");
 console.log("PASS court opt-out by either player");
-const enabled=playRemote();enabled.aiEnabled=true;
-event(enabled,"court_open",null,0);
-event(enabled,"court_submit",{type:0,text:"The words were unclear",ai:true},0);
-event(enabled,"court_submit",{type:1,text:"My timer was late",ai:false},1);
-assert.equal(enabled.court.stage,"verdict");assert.equal(enabled.aiCalls,undefined);
-console.log("PASS AI cannot run without consent from both players");
+// No legacy AI opt-in can cause runtime generation.
 const consent=playRemote();consent.aiEnabled=true;
 event(consent,"court_open",null,0);
 event(consent,"court_submit",{type:0,text:"The words were unclear",ai:true},0);
 event(consent,"court_submit",{type:1,text:"My timer was late",ai:true},1);
-assert.equal(consent.court.stage,"deliberating");assert.equal(consent.aiCalls,1);assert(consent.court.verdict);
-console.log("PASS dual consent stages AI deliberation and retains fallback");
-
-// All 36 ordered category combinations must publish the authoritative finding.
+assert.equal(consent.court.stage,"verdict");assert.equal(consent.aiCalls,undefined);
+assert.equal(e.view(consent,0).courtAI,false);
+console.log("PASS AI disabled even for older clients");
 for(let a=0;a<6;a++)for(let b=0;b<6;b++){
   const s=playRemote();const before=Array.from(s.score);
   event(s,"court_open",null,0);
-  event(s,"court_submit",{type:a,text:"First claim",ai:false},0);
+  event(s,"court_submit",{type:a,text:"First claim"},0);
   assert.equal(e.view(s,1).court.finding,null);
-  event(s,"court_submit",{type:b,text:"Second claim",ai:false},1);
-  const expected=a===1||b===1?"timing":a===3&&b===3?"agreement":a===3||b===3?"record":a===4||b===4?"etiquette":[0,2].includes(a)||[0,2].includes(b)?"ambiguity":"unverified";
-  for(const seat of [0,1])assert.equal(e.view(s,seat).court.finding,expected);
-  assert.deepEqual(Array.from(s.score),before);
+  event(s,"court_submit",{type:b,text:"Second claim"},1);
+  assert.equal(s.court.stage,"verdict");
+  for(const seat of [0,1]){
+    const v=e.view(s,seat).court;
+    assert.equal(v.finding,s.court.finding);
+    assert.deepEqual(Array.from(v.delta),Array.from(s.court.delta));
+    assert.equal(v.favored,s.court.favored);
+  }
+  assert.deepEqual(Array.from(s.score),before.map((x,i)=>x+s.court.delta[i]));
+  assert(s.score.every(x=>x>=0));
 }
-console.log("PASS authoritative ruling categories across all 36 objection pairs; scores preserved");
+console.log("PASS both players see matching rulings and actual deltas for all 36 objection pairs");
+// Test all 100 evenly-spaced probability bins using injected random draws.
+const source=fs.readFileSync(require("node:path").join(__dirname,"../public/engine.js"),"utf8");
+vm.runInContext(source.replace("window.SnowEngine = {","window.SnowEngine = {localVerdict,"),context);
+const chaos=context.window.SnowEngine;let favored=0,fines=0,bonuses=0,dismissed=0;
+for(let k=0;k<100;k++){
+  const s=playRemote();s.score=[3,3];const c={claims:[{type:5,text:"First"},{type:5,text:"Second"}]};
+  let draws=0;chaos.localVerdict(s,c,()=>draws++===0?(k+0.5)/100:0.6);
+  if(c.finding==="favor"){favored++;assert(c.favored===0||c.favored===1);assert(c.delta[c.favored]>0);}
+  else if(c.finding==="fine"){fines++;assert.deepEqual(Array.from(c.delta),[-1,-1]);}
+  else if(c.finding==="bonus"){bonuses++;assert.deepEqual(Array.from(c.delta),[1,1]);}
+  else{dismissed++;assert.deepEqual(Array.from(c.delta),[0,0]);}
+}
+assert.deepEqual([favored,fines,bonuses,dismissed],[80,10,5,5]);
+console.log("PASS exact 80% favored, 10% fines, 5% bonus, 5% dismissal probability bands");
 
 // A boo is emitted by the engine only for a valid replacement, for both seats.
 const heckle=state(3,false);

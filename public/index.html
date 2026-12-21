@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#130c24" />
     <title>Snowed In &amp; Unsupervised</title>
     <link rel="stylesheet" href="/style.css?v=court2" />
+  <style>.host-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}.host-choices button{white-space:normal;min-width:0;overflow-wrap:anywhere}.host-choices button[aria-pressed="true"]{outline:2px solid #ff75bc;outline-offset:1px}</style>
   </head>
   <body>
     <header>
@@ -14,14 +15,14 @@
     <aside hidden aria-label="Audio settings">
       <label>Volume<input id="vol" type="range" max="100" value="70" /></label
       ><label>Mute<input type="checkbox" id="mute" /></label
-      ><label>Room tone<input type="checkbox" id="ambient" /></label><label>Host &amp; judge voices<input type="checkbox" id="voice" checked /></label><button id="soundtest" type="button">Test sound effects</button><button id="voicetest" type="button">Test Milton’s recorded voice</button><button id="professortest" type="button">Test Professor Bureaucracy</button><button id="gentlemantest" type="button">Test Underwhelming Gentleman</button><button id="sirtest" type="button">Test Sir Absolutely Not</button><button id="pettytest" type="button">Test Petty Commissioner</button><div id="audio-status" class="muted" role="status">Use sound effects and named voice tests on each phone.</div>
+      ><label>Room tone<input type="checkbox" id="ambient" /></label><label>Host &amp; judge voices<input type="checkbox" id="voice" checked /></label><div id="audio-status" class="muted" role="status">Select your host to hear their introduction.</div>
     </aside>
     <main></main>
     <dialog>
       <button id="close">Close ×</button>
       <article></article>
     </dialog>
-    <script src="/engine.js?v=host2"></script>
-    <script src="/app.js?v=host6"></script>
+    <script src="/engine.js?v=court3"></script>
+    <script src="/app.js?v=host7"></script>
   </body>
 </html>
