@@ -201,3 +201,9 @@ does not repeat it or cut it off. A player who has not heard an introduction
 hears one on the opening round, never on later rounds. Other recorded event
 dialogue remains contextual. No new recordings or credits
 are used.
+
+## Player names (2.0.12)
+
+New lobbies start with empty name fields in single-device, host, and join modes.
+Players must supply nonblank names before starting or joining a game.
+Existing matches and local rematches retain the players’ entered names.

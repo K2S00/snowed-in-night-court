@@ -475,10 +475,10 @@
     ).join("") + "</div>" + input(
       "name",
       "Your name",
-      join ? "Konrad" : "Becky",
+      "",
       "text",
-      "maxlength=40"
-    ) + (mode === "single" ? input("partner", "Partner", "Konrad", "text", "maxlength=40") : "") + (join ? input("room", "Room code", "", "text", "maxlength=8") : "<div id=config>" + settings(draft) + "</div>") + btn(
+      "maxlength=40 required autocomplete=off"
+    ) + (mode === "single" ? input("partner", "Partner\u2019s name", "", "text", "maxlength=40 required autocomplete=off") : "") + (join ? input("room", "Room code", "", "text", "maxlength=8") : "<div id=config>" + settings(draft) + "</div>") + btn(
       "start",
       join ? "Join table" : mode === "single" ? "Start the show" : "Create private room",
       "hot"
@@ -749,6 +749,10 @@
         return;
       }
       if (a === "start") {
+        const name=val("name")?.trim()||"";
+        const partner=val("partner")?.trim()||"";
+        if(!name || name.length>40)throw Error("Please enter your name.");
+        if(mode==="single" && (!partner || partner.length>40))throw Error("Please enter your partner’s name.");
         activateAudio(false);
         // The click itself unlocks the same player used for later recorded dialogue.
         if(mode!=="join"){
@@ -758,7 +762,7 @@
         }
         else if(mode==="join"&&!judgePlayer){judgePlayer=new Audio();judgePlayer.src="/audio/heart.wav";judgePlayer.volume=$("#mute").checked?0:num("vol")/100;judgePlayer.play()?.catch(()=>{});}
         const create = mode !== "join";
-        if(mode==="single") { startLocal({create:true,single:true,name:val("name"),partner:val("partner"),c:read()}); return; }
+        if(mode==="single") { startLocal({create:true,single:true,name,partner,c:read()}); return; }
         code = create ? Array.from(
           crypto.getRandomValues(new Uint8Array(4)),
           (x) => x.toString(16).padStart(2, "0")
@@ -768,8 +772,8 @@
         const b = {
           create,
           single: mode === "single",
-          name: val("name"),
-          partner: val("partner"),
+          name,
+          partner,
           c: create ? read() : null
         };
         el.disabled = true;
