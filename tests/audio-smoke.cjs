@@ -16,10 +16,10 @@ assert(main.innerHTML.includes("Snowed In"));
 (async()=>{
 await events.click({target:{id:"audio",dataset:{}}});
 assert.equal(aside.hidden,false);
-assert.equal(played.at(-1),"/audio/win.wav");assert.match(spoken.at(-1),/Welcome/);
+assert.equal(played.at(-1),"/audio/win.wav");assert.equal(spoken.length,0,"no generic computer welcome");
 await events.click({target:{id:"voicetest",dataset:{}}});
 assert.equal(played.at(-1),"/audio/milton-angry.mp3");
-assert.match(spoken.at(-1),/Welcome/);
+assert.equal(spoken.length,0,"no generic computer welcome");
 assert.match(status.textContent,/recorded voice/);
 const mp3=fs.readFileSync(path.join(root,"audio","milton-angry.mp3"));
 assert(mp3.length>10000);
@@ -51,10 +51,10 @@ assert.equal(event({phase:"event",event:2}),"wheel");
 assert.equal(event({phase:"event",event:-1}),null);
 assert.equal(event({phase:"done",score:[3,3]}),"tie");
 assert.equal(event({phase:"done",score:[3,4]}),"champion");
-assert.equal(event({c:{host:3}}),null);
+assert.equal(event({c:{host:4}}),null);
 assert.equal(event({locked:true}),null);
 assert.equal(window.testGentlemanTimer({...v,phase:"play",end:123},10),true);
-for(const extra of [{sent:true},{manual:true},{offline:true},{g:5},{g:1},{g:8},{g:2,i:0,role:0},{clue:true},{c:{host:3}},{court:{stage:"pleas"}}])
+for(const extra of [{sent:true},{manual:true},{offline:true},{g:5},{g:1},{g:8},{g:2,i:0,role:0},{clue:true},{c:{host:4}},{court:{stage:"pleas"}}])
   assert.equal(window.testGentlemanTimer({...v,phase:"play",end:123,...extra},10),false);
 assert.equal(window.testGentlemanTimer({...v,phase:"play",end:123},9),false);
 for(const family of ["intro","win","wrong","timer","boo","wheel","champion","tie"]){
@@ -131,7 +131,32 @@ for(const family of ["intro","win","wrong","timer","boo","wheel","champion","tie
 await events.click({target:{id:"professortest",dataset:{}}});
 assert.equal(played.at(-1),"/audio/professor-intro_01.mp3");
 assert.match(status.textContent,/Professor Bureaucracy/);
-console.log("PASS all 48 host recordings, event selection, timer guard, alternate voices and sound tests");
+const petty={...v,c:{host:3}};
+const pettyEvent=x=>window.testGentlemanEvent({...petty,...x});
+assert.equal(pettyEvent({}),"intro");
+assert.equal(pettyEvent({phase:"result",w:[true,false],passed:[false,false]}),"win");
+assert.equal(pettyEvent({phase:"result",g:5,w:[true,false],passed:[false,false]}),null);
+assert.equal(pettyEvent({phase:"result",w:[false,false],passed:[false,false]}),"wrong");
+assert.equal(pettyEvent({phase:"event",event:2}),"wheel");
+assert.equal(pettyEvent({phase:"done",score:[3,3]}),"tie");
+assert.equal(pettyEvent({phase:"done",score:[3,4]}),"champion");
+assert.equal(window.testGentlemanTimer({...petty,phase:"play",end:123},10),true);
+for(const family of ["intro","win","wrong","timer","boo","wheel","champion","tie"]){
+  for(let i=1;i<=2;i++){
+    const clip="petty-"+family+"_0"+i;
+    assert.equal(window.testGentlemanClip(family,petty),clip);
+    const data=fs.readFileSync(path.join(root,"audio",clip+".mp3"));
+    assert(data.length>10000);
+    assert(data.toString("ascii",0,3)==="ID3" || (data[0]===255 && (data[1]&224)===224));
+    window.testJudgeClip("fallback",clip);
+    assert.equal(played.at(-1),"/audio/"+clip+".mp3");
+  }
+}
+await events.click({target:{id:"pettytest",dataset:{}}});
+assert.equal(played.at(-1),"/audio/petty-intro_01.mp3");
+assert.match(status.textContent,/Petty Commissioner/);
+assert(!/speechSynthesis|SpeechSynthesisUtterance/.test(fs.readFileSync(path.join(root,"app.js"),"utf8")),"device TTS code removed completely");
+console.log("PASS all 64 host recordings, event selection, timer guard, alternate voices and sound tests");
 const verdict=(finding,a,b,w=[false,true],source="Rules-based",stage="verdict")=>window.testVerdictClip({stage,source,finding,verdict:"Actual ruling",claims:[{type:a},{type:b}]},w);
 assert.equal(verdict("timing",1,3),"verdict_timing_01");
 assert.equal(verdict("etiquette",4,2),"verdict_etiquette_01");
@@ -148,6 +173,7 @@ assert.equal(verdict("timing",1,2,[false,true],"AI-assisted"),null);
 assert.equal(verdict("timing",1,2,[false,true],"Rules-based","deliberating"),null);
 await events.click({target:{id:"soundtest",dataset:{}}});
 assert.equal(played.at(-1),"/audio/win.wav");
+assert.equal(spoken.length,0,"no automatic synthesized speech");
 for(const k of ["win","count","buzz","boo","laugh","curse","heart","crickets","go","gavel"]){
   const f=fs.readFileSync(path.join(root,"audio",k+".wav"));assert.equal(f.toString("ascii",0,4),"RIFF");assert(f.length>1000);
   let peak=0;for(let n=44;n+1<f.length;n+=2)peak=Math.max(peak,Math.abs(f.readInt16LE(n)));

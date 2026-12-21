@@ -156,3 +156,16 @@ knowledge-specific win reactions are limited to completed question games.
 Sound settings include a Professor voice test. Milton continues to handle
 court, and all exact dynamic instructions and scores remain authoritative.
 No additional generation or provider calls occur during playback.
+
+
+## Recorded voices only, including Petty Commissioner (2.0.8)
+
+The generic device-synthesized voice and exact-text read-aloud controls are
+removed entirely. Enable sound and Test sound effects play a chime; the four
+recorded hosts play contextual bundled dialogue. The Petty Commissioner uses
+sixteen original stock-voice recordings for the same eight event families as
+the others. Calling Milton always uses an approved opening recording; waiting,
+matched verdicts and closing have their own recordings. Dynamic questions and
+unmatched rulings stay on-screen rather than using inaccurate or synthetic
+audio. No generation requests or credits are used during play. The optional
+unrecorded Menace remains text and effects only.
