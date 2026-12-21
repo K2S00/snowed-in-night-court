@@ -1,7 +1,7 @@
 {
   "name": "snowed-in-night-court",
   "private": true,
-  "version": "2.0.10",
+  "version": "2.0.11",
   "type": "module",
   "scripts": {
     "deploy": "wrangler deploy",

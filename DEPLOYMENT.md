@@ -191,3 +191,13 @@ runtime speech is used. One hearing per completed round, as before.
 
 Removed the continuous 98 Hz room-tone oscillator and its preference, including
 legacy saved settings. Only recorded dialogue and short event sound effects remain.
+
+## Less repetitive host dialogue (2.0.11)
+
+Host selection and startup rotate the two available introductions rather than
+always playing the first recording. Last-used variants persist across reloads.
+Host selection counts as the introduction for the match; starting the match
+does not repeat it or cut it off. A player who has not heard an introduction
+hears one on the opening round, never on later rounds. Other recorded event
+dialogue remains contextual. No new recordings or credits
+are used.

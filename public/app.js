@@ -226,7 +226,7 @@
     localGame=null;
     localStorage.removeItem(localKey);
     localStorage.removeItem("seat");
-    stopJudgeClip();r=null; last=""; lastSound=""; beat=""; lastBooRound="";lastTimerKey="";lastRecordedHostReaction=null; reconnectAttempts=0;
+    stopJudgeClip();introHost=null;r=null; last=""; lastSound=""; beat=""; lastBooRound="";lastTimerKey="";lastRecordedHostReaction=null; reconnectAttempts=0;
     if (modal.open) modal.close();
     lobby();
   }
@@ -352,6 +352,13 @@
   const recordedHostPrefix=v=>v?.c?.host===0?"professor":v?.c?.host===1?"gentleman":v?.c?.host===2?"sir":v?.c?.host===3?"petty":null;
   const recordedHostVariants={intro:2,win:2,wrong:2,timer:2,boo:2,wheel:2,champion:2,tie:2};
   var recordedHostLast={}, lastBooRound="", lastTimerKey="", lastRecordedHostReaction=null;
+  var introHost=null;
+  try{
+    const history=JSON.parse(localStorage.getItem("snowHostHistory")||"{}");
+    for(const [key,value] of Object.entries(history||{})){
+      if(/^(professor|gentleman|sir|petty):(intro|win|wrong|timer|boo|wheel|champion|tie)$/.test(key)&&[1,2].includes(value))recordedHostLast[key]=value;
+    }
+  }catch{}
   function recordedHostEvent(v) {
     if(!v || !recordedHostPrefix(v) || v.locked || v.offline || v.manual || v.proposal || v.court)return null;
     if(v.phase==="ready")return "intro";
@@ -379,9 +386,19 @@
     // The second wrong-answer line implies a factual answer, so only use it for question games.
     if(event==="wrong" && ![0,2,3,4,6,7].includes(v.g))i=1;
     recordedHostLast[key]=i;
+    try{localStorage.setItem("snowHostHistory",JSON.stringify(recordedHostLast));}catch{}
     return prefix+"-"+event+"_0"+i;
   }
+  function introduceHost(host) {
+    if(!audioArmed||!$("#voice").checked||$("#mute").checked||num("vol")<=0)return false;
+    const clip=recordedHostClip("intro",{c:{host}});
+    if(!clip)return false;
+    playJudgeClip("",clip);
+    introHost=host;
+    return true;
+  }
   function playRecordedHost(event,v,fallback=v.line) {
+    if(!audioArmed||!$("#voice").checked||$("#mute").checked||num("vol")<=0)return;
     const clip=recordedHostClip(event,v);
     if(!clip)return;
     lastRecordedHostReaction={round:v.roundId,host:v.c.host,event,clip,fallback};
@@ -584,11 +601,11 @@
     }
     main.innerHTML = "<div class=row><small>" + (r.single ? "Pass & play" : code) + " \xB7 Round " + (r.n + (["result", "event", "done"].includes(p) ? 0 : 1)) + (r.c.rounds ? " / " + r.c.rounds : "") + "</small><span id=session></span></div><div class=row>" + r.names.map(
       (x, i) => "<div class=score>" + esc(x) + "<strong>" + r.score[i] + (displayedDelta ? "<small class=big> " + (displayedDelta[i] >= 0 ? "+" : "") + displayedDelta[i] + "</small>" : "") + "</strong><span class=muted>" + r.awards[i] + " \xB7 \u{1F525} " + r.streak[i] + "</span></div>"
-    ).join("") + "</div><section>" + (r.offline ? "<h2>Paused \u2022 waiting for reconnect</h2>" : (p === "event" && r.event >= 0 ? spinner() : "") + "<small>" + esc(hosts[r.c.host]) + "</small><h2>" + (done ? "Last orders" : p === "event" ? r.event < 0 ? "Custom Card Paradox" : "Wheel of consequences" : r.title) + "</h2><div class=host>" + esc(r.line) + "</div>" + (!r.locked ? (r.court?.stage==="pleas"?btn("replay","♫ Replay Milton","audio-replay"):"") + (recordedHostEvent(r)?btn("host-reaction","♫ Replay host reaction","audio-replay"):"") : "") + (r.bets ? "<p class=muted>Stakes \xB7 " + r.bets.join(" / ") + (r.duel ? " + duel" : "") + "</p>" : "") + panel()) + "</section>" + (done ? "" : "<nav>" + btn("rules", "Rules") + (!r.locked && !r.offline && !r.proposal && !(r.court && r.court.stage!=="closed") && ["ready", "result", "event"].includes(p) ? btn("pause", r.manual ? "Resume" : "Pause") + (["ready","result"].includes(p) ? btn("settings", "Games & settings") : "") + btn("end", "End") : "") + btn("leave", "Lobby") + "</nav>");
+    ).join("") + "</div><section>" + (r.offline ? "<h2>Paused \u2022 waiting for reconnect</h2>" : (p === "event" && r.event >= 0 ? spinner() : "") + "<small>" + esc(hosts[r.c.host]) + "</small><h2>" + (done ? "Last orders" : p === "event" ? r.event < 0 ? "Custom Card Paradox" : "Wheel of consequences" : r.title) + "</h2><div class=host>" + esc(r.line) + "</div>" + (!r.locked ? (r.court?.stage==="pleas"?btn("replay","♫ Replay Milton","audio-replay"):"") + (recordedHostEvent(r)&&!(p==="ready"&&r.n>0)?btn("host-reaction","♫ Replay host reaction","audio-replay"):"") : "") + (r.bets ? "<p class=muted>Stakes \xB7 " + r.bets.join(" / ") + (r.duel ? " + duel" : "") + "</p>" : "") + panel()) + "</section>" + (done ? "" : "<nav>" + btn("rules", "Rules") + (!r.locked && !r.offline && !r.proposal && !(r.court && r.court.stage!=="closed") && ["ready", "result", "event"].includes(p) ? btn("pause", r.manual ? "Resume" : "Pause") + (["ready","result"].includes(p) ? btn("settings", "Games & settings") : "") + btn("end", "End") : "") + btn("leave", "Lobby") + "</nav>");
     const id = r.roundId + ":" + r.c.host + ":" + p + (r.court?.stage||"") + (r.court?.stage==="pleas" && r.court.submitted.some(Boolean) ? ":waiting" : "");
     if (lastSound !== id && audioArmed && !r.locked && !r.offline && !r.manual && !r.proposal) {
       lastSound = id;
-      if(r.court?.stage!=="pleas")stopJudgeClip();
+      if(r.court?.stage!=="pleas" && !(p==="ready" && r.n===0 && introHost===r.c.host))stopJudgeClip();
       const hostEvent=recordedHostEvent(r);
       if(r.court?.stage==="pleas"){
         if(r.court.submitted.some(Boolean))playJudgeClip("I have one statement. I need two.","court_wait_01");
@@ -600,6 +617,10 @@
         if(clip)playJudgeClip(r.court.verdict,clip);else audioStatus("Milton’s exact ruling is displayed on screen.");
       }
       else if(p==="result" && r.court?.stage==="closed" && !r.court.verdict){playJudgeClip("We're done. Please move on.","court_close_01");}
+      else if(hostEvent==="intro"){
+        // Only introduce the host once per match/device. Never greet again each round.
+        if(r.n===0 && introHost!==r.c.host)introduceHost(r.c.host);
+      }
       else if(hostEvent)playRecordedHost(hostEvent,r);
       if (p === "count") {stopJudgeClip();}
       if (p === "result"&&!r.court)
@@ -682,7 +703,7 @@
       }
       if(!r)draft.host=chosen;
       activateAudio(false);
-      playJudgeClip("",recordedHostPrefix({c:{host:chosen}})+"-intro_01");
+      introduceHost(chosen);
       return;
     }
     if(a==="host-reaction"){
@@ -730,7 +751,11 @@
       if (a === "start") {
         activateAudio(false);
         // The click itself unlocks the same player used for later recorded dialogue.
-        if(mode!=="join")playJudgeClip("",recordedHostPrefix({c:{host:num("host")}})+"-intro_01");
+        if(mode!=="join"){
+          const chosen=num("host");
+          // A lobby introduction already counts, even if the player spent time configuring the match.
+          if(introHost!==chosen)introduceHost(chosen);
+        }
         else if(mode==="join"&&!judgePlayer){judgePlayer=new Audio();judgePlayer.src="/audio/heart.wav";judgePlayer.volume=$("#mute").checked?0:num("vol")/100;judgePlayer.play()?.catch(()=>{});}
         const create = mode !== "join";
         if(mode==="single") { startLocal({create:true,single:true,name:val("name"),partner:val("partner"),c:read()}); return; }
