@@ -207,3 +207,49 @@ are used.
 New lobbies start with empty name fields in single-device, host, and join modes.
 Players must supply nonblank names before starting or joining a game.
 Existing matches and local rematches retain the players’ entered names.
+
+## Milton court recordings by outcome (2.1.0)
+
+Twenty additional Milton recordings are matched to what actually happens:
+
+| Moment | Recordings |
+|---|---|
+| Court opens | 001, 003, court_open_02 (milton-angry after a failed counting round) |
+| Asking for statements | 006, court_plea_01 |
+| Waiting for the second statement | 011, court_wait_01; 007 only when Player One is still to file |
+| Complaint: ambiguous answer | 013, 015 |
+| Complaint: timing, in Quick Draw only | 019 |
+| Complaint: unclear rules | 023 |
+| Complaint: fishing for answers | 012 |
+| Complaint: deliberate distraction | 024 |
+| Complaint: snack crimes | 027 |
+| Verdict: favor | one of 029 and 033 if a point was really deducted; otherwise one of 029 and court_close_01 |
+| Verdict: both fined | one of 030 and 033; always 030 if neither player had points to lose |
+| Verdict: bonus | 035 |
+| Verdict: dismissed | 032 |
+| Court adjourns | 038, 039; always 040 if 001 opened that hearing |
+| Hearing withdrawn | 039, court_close_01 |
+
+Each row plays **one** recording, not all of them. A hearing has at most one
+opening, one request for statements, one waiting line, one complaint reaction,
+one ruling and one closing. The written verdict always names the winner and the
+exact points, so a penalty line may stand in for the spoken ruling.
+
+Three grounds of objection were added so 012, 024 and 027 have a real trigger.
+Scoring and verdict probabilities are unchanged. Complaint reactions play before
+the ruling and respond to what a player claimed, not to a finding of fact.
+
+The engine picks every recording once and stores it in the shared game state, so
+both phones match after a reload, reconnect or missed update. The last pick of
+each kind is kept between hearings to avoid immediate repeats.
+
+**Sock callback policy:** the closing follows the opening that was *chosen*, not
+what each phone managed to play. A phone that was muted during the opening may
+hear the callback without its setup. Matching phones take priority.
+
+Audio never gates play. A missing or broken file falls back to an older recording.
+A recording that makes no progress for five seconds is abandoned and the next
+line plays. Stopped recordings cannot trigger anything later.
+
+**Merging to main deploys to the live game automatically** through Cloudflare's
+Git integration, which does not run the tests first. Run `npm test` before merging.

@@ -145,8 +145,8 @@
   var lastSound = "";
   var ctx;
   var gain;
-  var audioArmed=false, fallbackPlayer, judgePlayer, judgePlaybackId=0, courtDraftKey="", courtDraft={type:5,text:"",ai:false};
-  const courtTypes=["Ambiguous answer","Timing / technical issue","Unclear rules","The game's recording is correct","Basic etiquette","Other petty grievance"];
+  var audioArmed=false, fallbackPlayer, judgePlayer, judgePlaybackId=0, judgeWatchdog, courtDraftKey="", courtDraft={type:5,text:"",ai:false};
+  const courtTypes=["Ambiguous answer","Timing / technical issue","Unclear rules","The game's recording is correct","Basic etiquette","Other petty grievance","Fishing for answers","Deliberate distraction","Snack crimes"];
   const judgeName="Milton Crank";
   function audioStatus(message) {
     const status=$("#audio-status");if(status)status.textContent=message;
@@ -174,30 +174,54 @@
   // The approved Milton recording is bundled locally; no generation request is made.
   function stopJudgeClip() {
     judgePlaybackId++;
+    clearInterval(judgeWatchdog);
     if(judgePlayer)judgePlayer.pause();
   }
-  function playJudgeClip(fallback,clip="milton-angry",after=null) {
+  function playJudgeClip(fallback,clip="milton-angry",after=null,backup=null) {
     if(!audioArmed || !$("#voice").checked || $("#mute").checked || num("vol")<=0)return;
     stopJudgeClip();
     const id=judgePlaybackId;
     const recordedHost=clip.startsWith("professor-")?"Professor Bureaucracy":clip.startsWith("gentleman-")?"The Underwhelming Gentleman":clip.startsWith("sir-")?"Sir Absolutely Not":clip.startsWith("petty-")?"The Petty Commissioner":null;
     
-    const failed=()=>{
-      if(id!==judgePlaybackId)return;
+    // Each playback finishes exactly once: ended, failed or stalled, whichever is first.
+    // stopJudgeClip() changes the ID, so nothing from an older playback can act later.
+    let finished=false;
+    const finish=()=>{
+      if(finished || id!==judgePlaybackId)return false;
+      finished=true;clearInterval(judgeWatchdog);return true;
+    };
+    const failed=error=>{
+      if(!finish())return;
+      // A missing, damaged or stalled file falls back to an older recording, or skips
+      // to the next line. A browser autoplay block does not: retrying cannot help there.
+      if(!["NotAllowedError","AbortError"].includes(error?.name)){
+        if(backup && backup!==clip){playJudgeClip(fallback,backup,after);return;}
+        if(after){stopJudgeClip();after();return;}
+      }
+      stopJudgeClip();
       audioStatus("Voice playback was blocked or unavailable. Select a host or replay the reaction to retry.");
     };
     try {
       judgePlayer ||= new Audio();
-      judgePlayer.preload="auto";
-      judgePlayer.src="/audio/"+clip+".mp3";
-      judgePlayer.currentTime=0;
-      judgePlayer.volume=num("vol")/100;
-      judgePlayer.onerror=failed;
-      judgePlayer.onended=()=>{if(id===judgePlaybackId && after)after();};
+      const player=judgePlayer;
+      player.preload="auto";
+      // Check the player itself, in case a late event from the previous file arrives.
+      player.onerror=()=>{if(player.error)failed(player.error);};
+      player.onended=()=>{if(player.ended && finish() && after)after();};
+      player.src="/audio/"+clip+".mp3";
+      player.currentTime=0;
+      player.volume=num("vol")/100;
       audioStatus(recordedHost?"Playing "+recordedHost+".":"Playing Milton Crank's recorded voice.");
-      const play=judgePlayer.play();
+      // No progress for five seconds counts as stalled. Never while the page is hidden.
+      let position=0,idle=0;
+      judgeWatchdog=setInterval(()=>{
+        if(document.hidden)return;
+        if(player.currentTime!==position){position=player.currentTime;idle=0;}
+        else if(++idle>=5)failed({name:"Stalled"});
+      },1000);
+      const play=player.play();
       if(play?.catch)play.catch(failed);
-    }catch{failed();}
+    }catch(error){failed(error);}
   }
   function activateAudio(test=false) {
     audioArmed=true;
@@ -319,12 +343,20 @@
       o.stop(t + 0.18);
     });
   }
+  // Milton's recordings are chosen by the engine and shared, so both phones match.
+  // A hearing already open when this version goes live has none: use older recordings.
+  function announceVerdict() {
+    const c=r.court,clip=verdictClip(c,r.w),reaction=c.clips?.dispute;
+    if(!clip){audioStatus("Milton’s exact ruling is displayed on screen.");return;}
+    const rule=()=>{if(r?.court?.id===c.id && r.court.stage==="verdict")playJudgeClip(c.verdict,clip,null,"court_close_01");};
+    if(reaction)playJudgeClip("",reaction,rule);else rule();
+  }
   // Keep the recorded reaction aligned with the actual rules-based finding.
   function verdictClip(c,w) {
     // The actual ruling category comes from the same engine that writes its finding.
     // Unknown/older sessions, AI rulings and unavailable recordings remain on-screen.
     if(!c || c.source!=="Rules-based" || c.stage!=="verdict" || !c.verdict)return null;
-    if(["favor","fine","bonus","dismissed"].includes(c.finding))return "court_close_01";
+    if(["favor","fine","bonus","dismissed"].includes(c.finding))return c.clips?.verdict||"court_close_01";
     if(c.finding==="timing")return "verdict_timing_01";
     if(c.finding==="etiquette")return "verdict_etiquette_01";
     if(c.finding==="ambiguity"){
@@ -335,18 +367,12 @@
     }
     return null;
   }
-  var judgeHearingCount=0, currentJudgeOpening="milton-angry";
   function announceCourtOpening() {
-    // The original recording jokes about counting: reserve it for a numerical
-    // round where neither player succeeded, rather than an unrelated complaint.
-    const countingFailure=r.g===7 && Array.isArray(r.answered) && r.answered.every(Boolean) &&
-      Array.isArray(r.w) && !r.w.some(Boolean) && !r.passed?.some(Boolean);
-    currentJudgeOpening=countingFailure && judgeHearingCount++%2===0?"milton-angry":"court_open_02";
     const hearing=r.court.id;
-    playJudgeClip("Milton Crank presiding. State your cases, please.",currentJudgeOpening,()=>{
+    playJudgeClip("Milton Crank presiding. State your cases, please.",r.court.clips?.open||"court_open_02",()=>{
       if(r?.court?.id===hearing && r.court.stage==="pleas" && !r.court.submitted.some(Boolean))
-        playJudgeClip("One person talks, the other person experiences silence.","court_plea_01");
-    });
+        playJudgeClip("One person talks, the other person experiences silence.",r.court.clips?.plea||"court_plea_01",null,"court_plea_01");
+    },"court_open_02");
   }
   // Recordings only supplement the real game data; rules and exact scores stay readable.
   const recordedHostPrefix=v=>v?.c?.host===0?"professor":v?.c?.host===1?"gentleman":v?.c?.host===2?"sir":v?.c?.host===3?"petty":null;
@@ -608,15 +634,14 @@
       if(r.court?.stage!=="pleas" && !(p==="ready" && r.n===0 && introHost===r.c.host))stopJudgeClip();
       const hostEvent=recordedHostEvent(r);
       if(r.court?.stage==="pleas"){
-        if(r.court.submitted.some(Boolean))playJudgeClip("I have one statement. I need two.","court_wait_01");
+        if(r.court.submitted.some(Boolean))playJudgeClip("I have one statement. I need two.",r.court.clips?.wait||"court_wait_01",null,"court_wait_01");
         else{sound("gavel");announceCourtOpening();}
       }
       else if(r.court?.stage==="verdict"){
         sound("gavel");
-        const clip=verdictClip(r.court,r.w);
-        if(clip)playJudgeClip(r.court.verdict,clip);else audioStatus("Milton’s exact ruling is displayed on screen.");
+        announceVerdict();
       }
-      else if(p==="result" && r.court?.stage==="closed" && !r.court.verdict){playJudgeClip("We're done. Please move on.","court_close_01");}
+      else if(p==="result" && r.court?.stage==="closed"){playJudgeClip("We're done. Please move on.",r.court.clips?.close||"court_close_01",null,"court_close_01");}
       else if(hostEvent==="intro"){
         // Only introduce the host once per match/device. Never greet again each round.
         if(r.n===0 && introHost!==r.c.host)introduceHost(r.c.host);
@@ -718,15 +743,14 @@
     }
     if(a==="court-reaction"){
       activateAudio(false);
-      const clip=verdictClip(r?.court,r?.w);
-      if(clip)playJudgeClip(r.court.verdict,clip);
+      if(r?.court?.stage==="verdict")announceVerdict();
       return;
     }
     if(a==="replay"){
       activateAudio(false);
       if(r?.court?.stage==="pleas"){
-        const clip=r.court.submitted.some(Boolean)?"court_wait_01":currentJudgeOpening;
-        playJudgeClip("",clip);
+        const waiting=r.court.submitted.some(Boolean),older=waiting?"court_wait_01":"court_open_02";
+        playJudgeClip("",r.court.clips?.[waiting?"wait":"open"]||older,null,older);
       }
       return;
     }
