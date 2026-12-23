@@ -207,3 +207,32 @@ are used.
 New lobbies start with empty name fields in single-device, host, and join modes.
 Players must supply nonblank names before starting or joining a game.
 Existing matches and local rematches retain the players’ entered names.
+
+## Milton court recordings by outcome (2.1.0)
+
+Twenty additional Milton recordings are matched to what actually happens:
+
+| Moment | Recordings |
+|---|---|
+| Court opens | 001, 003, court_open_02 (milton-angry after a failed counting round) |
+| Asking for statements | 006, court_plea_01 |
+| Waiting for the second statement | 011, court_wait_01; 007 only when Player One is still to file |
+| Complaint: ambiguous answer | 013, 015 |
+| Complaint: timing, in Quick Draw only | 019 |
+| Complaint: unclear rules | 023 |
+| Complaint: partner looked to me for the answer | 012 |
+| Complaint: deliberate distraction | 024 |
+| Complaint: snack crimes | 027 |
+| Verdict: favor | 029; 033 only if a point was really deducted, otherwise court_close_01 |
+| Verdict: both fined | 030; 033 only if a point was really deducted |
+| Verdict: bonus | 035 |
+| Verdict: dismissed | 032 |
+| Court adjourns | 038, 039; 040 only if 001 was heard in full in that hearing |
+| Hearing withdrawn | 039, court_close_01 |
+
+Three grounds of objection were added so 012, 024 and 027 have a real trigger.
+Scoring and verdict probabilities are unchanged. Complaint reactions play before
+the ruling and respond to what a player claimed, not to a finding of fact.
+Choices derive from the hearing ID so both phones agree, and the previous
+recording of a kind is skipped when there is an alternative. A missing or broken
+file falls back to an older recording and never blocks play.

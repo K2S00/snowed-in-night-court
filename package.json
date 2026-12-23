@@ -1,12 +1,12 @@
 {
   "name": "snowed-in-night-court",
   "private": true,
-  "version": "2.0.12",
+  "version": "2.1.0",
   "type": "module",
   "scripts": {
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
-    "test": "node tests/engine-smoke.cjs && node tests/audio-smoke.cjs"
+    "test": "node tests/engine-smoke.cjs && node tests/audio-smoke.cjs && node tests/court-audio.cjs && node tests/court-clips.cjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

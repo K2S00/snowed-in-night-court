@@ -879,7 +879,7 @@ function allowed(s, i) {
 }
 __name(allowed, "allowed");
 // Petty Court: optional, once per round, with real and unpredictable score changes.
-var courtTypes = ["The answer was ambiguous", "Timing / technical issue", "The rules were unclear", "The recording is correct", "A matter of basic etiquette", "Other petty grievance"];
+var courtTypes = ["The answer was ambiguous", "Timing / technical issue", "The rules were unclear", "The recording is correct", "A matter of basic etiquette", "Other petty grievance", "My partner looked to me for the answer", "I was deliberately distracted", "Snack crimes / double-dipping"];
 function localVerdict(s,c,rng=Math.random) {
   const [a,b]=c.claims,n=s.names, before=[...s.score];
   const choose=items=>items[Math.floor(rng()*items.length)];
