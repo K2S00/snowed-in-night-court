@@ -11,7 +11,7 @@ class Speech{constructor(t){this.text=t}}
 const storage=new Map([["snowAudio",JSON.stringify({vol:70,mute:false,ambient:true,voice:true})]]);
 const localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
 const window={addEventListener(){},speechSynthesis:{cancel(){},getVoices(){return[]},speak(u){spoken.push(u.text);u.onstart?.()}},SpeechSynthesisUtterance:Speech,SNOW_STATIC_ONLY:false};
-const ctx={document:doc,window,Audio,SpeechSynthesisUtterance:Speech,localStorage,console,setInterval(){},setTimeout(){},clearTimeout(){},location:{origin:"https://example.com"},crypto:globalThis.crypto,Date,Math,alert:m=>alerts.push(m)};
+const ctx={document:doc,window,Audio,SpeechSynthesisUtterance:Speech,localStorage,console,setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},location:{origin:"https://example.com"},crypto:globalThis.crypto,Date,Math,alert:m=>alerts.push(m)};
 vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,"app.js"),"utf8").replace(/\}\)\(\);\s*$/, "window.testReceive=receive;window.testVerdictClip=verdictClip;window.testJudgeClip=playJudgeClip;window.testGentlemanEvent=recordedHostEvent;window.testGentlemanClip=recordedHostClip;window.testGentlemanTimer=recordedHostTimer;})();"),ctx);
 assert(main.innerHTML.includes("Snowed In"));
 assert(!/drone|#ambient|frequency\.value = 98/.test(fs.readFileSync(path.join(root,"app.js"),"utf8")));
@@ -211,7 +211,7 @@ assert.equal(verdict("timing",1,2,[false,true],"AI-assisted"),null);
 assert.equal(verdict("timing",1,2,[false,true],"Rules-based","deliberating"),null);
 assert(main.innerHTML.includes("Choose your host"));
 assert(!fs.readFileSync(path.join(root,"index.html"),"utf8").includes("Test sound"));
-assert(["milton_029","court_close_01"].includes(verdict("favor",1,2)));
+assert.equal(verdict("favor",1,2),"court_close_01","a hearing without shared choices uses the older recording");
 assert.equal(spoken.length,0,"no automatic synthesized speech");
 for(const k of ["win","count","buzz","boo","laugh","curse","heart","crickets","go","gavel"]){
   const f=fs.readFileSync(path.join(root,"audio",k+".wav"));assert.equal(f.toString("ascii",0,4),"RIFF");assert(f.length>1000);

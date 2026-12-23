@@ -1,112 +1,190 @@
 const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),assert=require("node:assert/strict");
-const root=path.join(__dirname,"../public");
-const appSource=fs.readFileSync(path.join(root,"app.js"),"utf8").replace(/\}\)\(\);\s*$/,
-  "window.t={receive,verdictClip,disputeClip,waitingClip,closingClip,armed:v=>{audioArmed=v}};})();");
-const engineSource=fs.readFileSync(path.join(root,"engine.js"),"utf8");
-function phone(missing=()=>false,blocked=false){
-  const nodes={},played=[],players=[];
+const root=path.join(__dirname,"../public"),read=f=>fs.readFileSync(path.join(__dirname,"..",f),"utf8");
+const appSource=read("public/app.js").replace(/\}\)\(\);\s*$/,"window.t={receive,play:playJudgeClip,leave:clearSession};})();");
+const engineSource=read("public/engine.js");
+const mark=s=>s.replace(/^\/audio\/|\.mp3$/g,"");
+// A phone with a controllable player. mode: ok | missing | blocked | stall | reject+error
+function phone({mode=()=>"ok",armed=true,muted=false}={}){
+  const nodes={},played=[],timers=new Map(),events={},store=new Map();let player,tid=0;
   const fake=(id,p={})=>nodes[id]={id,dataset:{},value:"",checked:false,hidden:false,textContent:"",innerHTML:"",setAttribute(){},...p};
-  for(const id of ["main","aside","#audio","#mute","#audio-status","#name","#partner"])fake(id);
-  fake("#vol",{value:"70"});fake("#voice",{checked:true});fake("#host",{value:"0"});fake("dialog",{open:false,close(){},showModal(){}});
-  class Audio{constructor(){players.push(this)}pause(){}play(){
-    played.push(this.src.replace(/^\/audio\/|\.mp3$/g,""));
-    if(blocked)return Promise.reject(Object.assign(new Error,{name:"NotAllowedError"}));
-    if(missing(this.src)){this.onerror?.({type:"error"});return Promise.reject(Object.assign(new Error,{name:"NotSupportedError"}));}
-    return Promise.resolve();}}
-  const store=new Map();
-  const ctx={document:{querySelector:x=>nodes[x]||null,querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}},Audio,
+  for(const id of ["main","aside","#audio","#audio-status","#name","#partner"])fake(id);
+  fake("#mute",{checked:muted});fake("#vol",{value:"70"});fake("#voice",{checked:true});fake("#host",{value:"0"});fake("dialog",{open:false,close(){},showModal(){}});
+  class Audio{
+    constructor(){this.currentTime=0;this.ended=false;this.error=null}
+    pause(){this.on=false}
+    play(){
+      if(this.src.endsWith(".wav"))return Promise.resolve();
+      player=this;this.ended=false;this.error=null;this.on=true;
+      const clip=mark(this.src),m=mode(clip);played.push(clip);
+      const no=name=>Promise.reject(Object.assign(new Error,{name}));
+      if(m==="blocked"){this.on=false;return no("NotAllowedError");}
+      if(m==="missing"){this.on=false;this.error={code:4};this.onerror();return no("NotSupportedError");}
+      if(m==="reject+error"){this.on=false;const p=no("NotAllowedError");Promise.resolve().then(()=>Promise.resolve()).then(()=>{this.error={code:4};this.onerror();});return p;}
+      this.stalled=m==="stall";return Promise.resolve();
+    }
+  }
+  const document={hidden:false,querySelector:x=>nodes[x]||null,querySelectorAll:()=>[],addEventListener:(k,f)=>events[k]=f};
+  const ctx={document,window:{addEventListener(){}},Audio,
     localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
-    console,setInterval(){},setTimeout(){},clearTimeout(){},location:{origin:"https://example.com"},crypto:globalThis.crypto,Date,Math,alert(){}};
-  vm.createContext(ctx);vm.runInContext(appSource,ctx);vm.runInContext(engineSource,ctx);ctx.window.t.armed(true);
-  return {t:ctx.window.t,engine:ctx.window.SnowEngine,played,nodes,voice:()=>played.filter(x=>!x.endsWith(".wav")),end(){const p=players.find(x=>x.onended);p.onended();}};
+    console,setInterval:(f,ms)=>{if(ms===1000)timers.set(++tid,f);return tid;},clearInterval:x=>timers.delete(x),setTimeout(){},clearTimeout(){},
+    location:{origin:"https://example.com"},crypto:globalThis.crypto,Date,Math,alert(){}};
+  vm.createContext(ctx);vm.runInContext(appSource,ctx);vm.runInContext(engineSource,ctx);
+  const me={t:ctx.window.t,engine:ctx.window.SnowEngine,played,document,timers,
+    click:action=>events.click({target:{dataset:{action}}}),
+    end(){assert(player.on&&!player.stalled,"nothing is playing to finish");player.on=false;player.ended=true;player.onended();},
+    seconds(n){for(let i=0;i<n;i++){if(player?.on&&!player.stalled)player.currentTime+=1;for(const f of [...timers.values()])f();}},
+    get player(){return player}};
+  if(armed)me.click("host-reaction"); // a real tap unlocks sound; no round yet, so nothing plays
+  return me;
 }
-let n=0;const id=()=>"hearing-"+(++n);
-const court=(finding,delta,types=[5,5],hid=id())=>({id:hid,stage:"verdict",source:"Rules-based",verdict:"Ruling",finding,delta,submitted:[true,true],claims:types.map(type=>({type,text:"x"}))});
-const collect=fn=>{const s=new Set();let last;for(let i=0;i<200;i++){const c=fn();s.add(c);last=c;}return [...s].sort();};
+const E=phone({armed:false}).engine;
+function match(name="Ann"){
+  let at=Date.now();
+  const cfg=E.config();cfg.host=3;cfg.minutes=0;cfg.games=cfg.games.map((_,i)=>i===3?5:0);
+  const g=E.create({single:false,c:cfg,name},at);
+  g.names.push("Bo");g.keys.push(crypto.randomUUID());E.connection(g,0,true,at);E.connection(g,1,true,at);
+  const m={g,view:s=>JSON.parse(JSON.stringify(E.view(g,s))),
+    send(type,value,seat){const v=E.view(g,seat);E.act(g,seat,{i:v.i,phase:v.phase,roundId:v.roundId,eventId:crypto.randomUUID(),type,value},at);},
+    toResult(){
+      for(let k=0;k<8&&g.phase!=="ready";k++){for(const s of [0,1])m.send("next",0,s);at+=1000;E.tick(g,at);}
+      assert.equal(g.phase,"ready");
+      for(const s of [0,1])m.send("ready",{bet:0,duel:false,power:null},s);
+      at+=3100;E.tick(g,at);m.send("answer",0,0);m.send("answer",1,1);
+      assert.equal(g.phase,"result");},
+    file(type,seat){m.send("court_submit",{type,text:"x"},seat);},
+    done(){m.send("court_done",null,0);m.send("court_done",null,1);}};
+  return m;
+}
+const allowed={open:["court_open_02","milton_001","milton_003","milton-angry"],plea:["court_plea_01","milton_006"]};
+const reactions={0:["milton_013","milton_015"],1:[],2:["milton_023"],3:[],4:[],5:[],6:["milton_012"],7:["milton_024"],8:["milton_027"]};
+const flush=async()=>{for(let i=0;i<8;i++)await null;};
 
 (async()=>{
-const {t}=phone();
-// Verdict mapping.
-assert.deepEqual(collect(()=>t.verdictClip(court("favor",[2,0]))),["court_close_01","milton_029"]);
-assert.deepEqual(collect(()=>t.verdictClip(court("favor",[2,-1]))),["milton_029","milton_033"]);
-assert.deepEqual(collect(()=>t.verdictClip(court("fine",[-1,-1]))),["milton_030","milton_033"]);
-assert.deepEqual(collect(()=>t.verdictClip(court("fine",[0,0]))),["milton_030"],"no penalty joke when nothing was deducted");
-assert.deepEqual(collect(()=>t.verdictClip(court("bonus",[1,1]))),["milton_035"]);
-assert.deepEqual(collect(()=>t.verdictClip(court("dismissed",[0,0]))),["milton_032"]);
-// Complaint eligibility.
-const dispute=(a,b,g=3)=>collect(()=>t.disputeClip(court("favor",[1,0],[a,b]),g));
-assert.deepEqual(dispute(0,5),["milton_013","milton_015"]);
-assert.deepEqual(dispute(1,5,5),["milton_019"]);
-assert.deepEqual(dispute(1,5,3),[null],"button joke only in Quick Draw");
-assert.deepEqual(dispute(2,5),["milton_023"]);
-assert.deepEqual(dispute(5,6),["milton_012"]);
-assert.deepEqual(dispute(7,3),["milton_024"]);
-assert.deepEqual(dispute(8,4),["milton_027"]);
-for(const x of [3,4,5])assert.deepEqual(dispute(x,x),[null]);
-// Player One line only while Player One is outstanding.
-assert(collect(()=>t.waitingClip({id:id(),submitted:[false,true]})).includes("milton_007"));
-assert(!collect(()=>t.waitingClip({id:id(),submitted:[true,false]})).includes("milton_007"));
-// Same hearing: stable for replays. Different hearings: never twice in a row.
-const same=court("favor",[2,-1]);assert.equal(t.verdictClip(same),t.verdictClip(same));
-let prev;for(let i=0;i<200;i++){const c=t.verdictClip(court("favor",[2,-1]));assert.notEqual(c,prev);prev=c;}
-console.log("PASS verdict mapping, complaint eligibility and no immediate repeats");
-
-// Whole hearings with the real engine, two phones, one player-visible history.
-const engine=phone().engine;
-let heardSock=0,noSock=0,adjourned=new Set(),types=[[0,5],[2,6],[7,8],[5,5]];
-for(let round=0;round<120;round++){
-  const A=phone(),B=phone();
-  const cfg=engine.config();cfg.host=3;cfg.games=cfg.games.map((_,i)=>i===3?5:0);
-  let at=Date.now();const g=engine.create({single:false,c:cfg,name:"Ann"},at);
-  g.names.push("Bo");g.keys.push(crypto.randomUUID());engine.connection(g,0,true,at);engine.connection(g,1,true,at);
-  const show=()=>{A.t.receive(engine.view(g,0));B.t.receive(engine.view(g,1));};
-  const send=(type,value,seat)=>{const v=engine.view(g,seat);engine.act(g,seat,{i:v.i,phase:v.phase,roundId:v.roundId,eventId:crypto.randomUUID(),type,value},at);show();};
-  show();for(const s of [0,1])send("ready",{bet:0,duel:false,power:null},s);
-  at+=3100;engine.tick(g,at);send("answer",0,0);send("answer",1,1);assert.equal(g.phase,"result");
-  const base=A.voice().length;
-  send("court_open",null,0);const opening=A.voice().at(-1);
-  assert(["court_open_02","milton_001","milton_003","milton-angry"].includes(opening));
-  const finish=round%2===0;
-  if(finish){A.end();B.end();assert(["court_plea_01","milton_006"].includes(A.voice().at(-1)));}
-  const [x,y]=types[round%4];
-  send("court_submit",{type:x,text:"one"},1);assert(["court_wait_01","milton_011","milton_007"].includes(A.voice().at(-1)));
-  const beforeVerdict=A.voice().length;
-  send("court_submit",{type:y,text:"two"},0);
-  const view=engine.view(g,0),ruling=A.t.verdictClip(view.court,view.w),first=A.voice().at(-1);
-  if(round%4===3)assert.equal(first,ruling);
-  else{assert.notEqual(first,ruling);A.end();B.end();assert.equal(A.voice().at(-1),ruling,"ruling follows the complaint reaction");}
-  assert.equal(A.voice().length-beforeVerdict,round%4===3?1:2,"one voice at a time");
-  send("court_done",null,0);send("court_done",null,1);
-  const bye=A.voice().at(-1);adjourned.add(bye);
-  if(opening==="milton_001"&&finish){assert.equal(bye,"milton_040");heardSock++;}
-  else{assert(["milton_038","milton_039"].includes(bye));noSock++;}
-  assert.deepEqual(A.voice().slice(base),B.voice().slice(base),"both phones play the same recordings");
+// 1. Outcome mapping, from thousands of real rulings.
+const seen={};let last={};
+for(let n=0;n<4000;n++){
+  const m=match(),g=m.g;m.toResult();g.score=n%5?[9,9]:[0,0];g.g=n%2?5:3;g.milton={...last};
+  const a=n%9,b=Math.floor(n/9)%9,first=n%2;
+  m.send("court_open",null,0);const c=g.court;
+  assert(allowed.open.includes(c.clips.open)&&allowed.plea.includes(c.clips.plea));
+  assert(c.clips.open!=="milton-angry","counting joke only after a failed number round");
+  m.file(a,first);assert(["court_wait_01","milton_011",...(first===1?["milton_007"]:[])].includes(c.clips.wait));
+  (seen["wait"+first]||=new Set).add(c.clips.wait);
+  m.file(b,1-first);
+  const pool=[a,b].flatMap(x=>x===1&&g.g===5?["milton_019"]:reactions[x]);
+  if(pool.length)assert(pool.includes(c.clips.dispute));else assert.equal(c.clips.dispute,undefined);
+  const fined=c.delta.some(x=>x<0);
+  (seen[c.finding+(fined?"-fined":"")]||=new Set).add(c.clips.verdict);
+  assert.equal(c.clips.close==="milton_040",c.clips.open==="milton_001");
+  for(const k of ["open","wait","plea"])assert.notEqual(c.clips[k],last[k],"never the same "+k+" twice in a row");
+  if(["favor","fine"].includes(c.finding)&&(c.finding==="favor"||fined))assert.notEqual(c.clips.verdict,last.verdict);
+  last=g.milton;
 }
-assert(heardSock&&noSock);assert.deepEqual([...adjourned].sort(),["milton_038","milton_039","milton_040"]);
-console.log("PASS 120 two-phone hearings: same clips on both phones, no overlap, sock callback only after its setup");
+const is=(k,...v)=>assert.deepEqual([...seen[k]].sort(),v,k);
+is("favor","court_close_01","milton_029");is("favor-fined","milton_029","milton_033");
+is("fine-fined","milton_030","milton_033");is("fine","milton_030");is("bonus","milton_035");is("dismissed","milton_032");
+is("wait0","court_wait_01","milton_011");is("wait1","court_wait_01","milton_007","milton_011");
+console.log("PASS 4,000 rulings: every outcome and complaint uses only its own recordings");
 
-// Every new recording missing: older audio plays, chains continue, the game proceeds.
-for(const [missing,blocked] of [[s=>/milton_\d/.test(s),false],[()=>true,false],[()=>false,true]]){
-  for(let k=0;k<20;k++){
-    const A=phone(missing,blocked);
-    const cfg=engine.config();cfg.host=3;cfg.games=cfg.games.map((_,i)=>i===3?5:0);
-    let at=Date.now();const g=engine.create({single:false,c:cfg,name:"Ann"},at);
-    g.names.push("Bo");g.keys.push(crypto.randomUUID());engine.connection(g,0,true,at);engine.connection(g,1,true,at);
-    const send=(type,value,seat)=>{const v=engine.view(g,seat);engine.act(g,seat,{i:v.i,phase:v.phase,roundId:v.roundId,eventId:crypto.randomUUID(),type,value},at);A.t.receive(engine.view(g,0));};
-    for(const s of [0,1])send("ready",{bet:0,duel:false,power:null},s);
-    at+=3100;engine.tick(g,at);send("answer",0,0);send("answer",1,1);
-    send("court_open",null,0);send("court_submit",{type:2,text:"a"},0);send("court_submit",{type:8,text:"b"},1);
-    if(!blocked&&!missing("court_close_01"))assert.equal(A.voice().at(-1),"court_close_01","falls back to the older recording");
-    await null;await null;
-    send("court_done",null,0);send("court_done",null,1);assert.equal(g.court.stage,"closed");
-    assert(A.played.length<60,"no retry loop");
+// 2. Persistent phones with different histories: steady, muted, flaky, and reloading.
+for(let run=0;run<15;run++){
+  const m=match(),steady=phone(),muted=phone({muted:true}),flaky=phone();let reload=phone();
+  const show=skip=>{steady.t.receive(m.view(0));muted.t.receive(m.view(1));if(!skip)flaky.t.receive(m.view(1));reload.t.receive(m.view(1));};
+  for(let h=0;h<8;h++){
+    m.toResult();show();
+    m.send("court_open",null,h%2);show(h%2);
+    assert.equal(steady.played.at(-1),m.g.court.clips.open);
+    if(h%3===0)reload=phone(); // reloaded during pleas
+    m.file(h%9,h%2);show(h%3===1);assert.equal(steady.played.at(-1),m.g.court.clips.wait);
+    if(h%3===1)reload=phone();
+    m.file((h*4+run)%9,1-h%2);
+    if(h%3===2)reload=phone(); // reloaded as the verdict arrives
+    show();
+    for(const p of [steady,flaky,reload]){
+      const c=m.g.court.clips;
+      assert.equal(p.played.at(-1),c.dispute||c.verdict);
+      if(c.dispute)p.end();
+      assert.equal(p.played.at(-1),c.verdict,"same ruling on every phone");
+    }
+    m.done();show();
+    for(const p of [steady,flaky,reload])assert.equal(p.played.at(-1),m.g.court.clips.close,"same closing on every phone");
+    // Advance while the closing line is still playing: it stops.
+    const closing=m.g.court.clips.close,n=steady.played.length;
+    assert(steady.player.on);for(const s of [0,1])m.send("next",0,s);
+    assert.notEqual(m.g.phase,"result","the game moves on without waiting for audio");show();
+    assert(!steady.player.on||(steady.played.length>n&&steady.played.at(-1)!==closing));
+  }
+  assert.equal(muted.played.length,0,"a muted phone stays silent and still follows the game");
+}
+console.log("PASS consecutive hearings: identical choices despite mute, reloads and skipped updates");
+
+// 3. Stalls, blocked playback and stale callbacks.
+const hearing=(opts,types=[2,5])=>{
+  const m=match(),p=phone(opts),show=()=>p.t.receive(m.view(0));
+  m.toResult();show();m.send("court_open",null,0);show();
+  return {m,p,show,rule(){m.file(types[0],0);show();m.file(types[1],1);show();}};
+};
+{ // A stalled reaction gives way to the ruling, once.
+  const {m,p,rule}=hearing({mode:c=>c==="milton_023"?"stall":"ok"});rule();
+  assert.equal(p.played.at(-1),"milton_023");const n=p.played.length;
+  p.seconds(4);assert.equal(p.played.length,n);p.seconds(2);
+  assert.equal(p.played.at(-1),m.g.court.clips.verdict);assert.equal(p.played.length,n+1);
+  p.seconds(60);assert.equal(p.played.length,n+1,"healthy playback is never cut off");
+}
+{ // Everything stalls: bounded, and the game still finishes.
+  const {m,p,show,rule}=hearing({mode:()=>"stall"});rule();
+  const n=p.played.length;p.seconds(120);assert(p.played.length-n<=2);assert.equal(p.timers.size,0);
+  m.done();show();assert.equal(m.g.court.stage,"closed");
+}
+{ // No timeout while the page is in the background.
+  const {p,rule}=hearing({mode:()=>"stall"});rule();
+  const n=p.played.length;p.document.hidden=true;p.seconds(60);assert.equal(p.played.length,n);
+}
+for(const mode of ["blocked","reject+error"]){
+  const {m,p,show,rule}=hearing({mode:()=>mode});await flush();rule();const n=p.played.length;
+  await flush();p.seconds(30);assert.equal(p.played.length,n,mode+": no retry loop");
+  m.done();show();assert.equal(m.g.court.stage,"closed");
+}
+{ // Missing new recordings: older ones play instead.
+  const {m,p,show,rule}=hearing({mode:c=>/milton_\d/.test(c)?"missing":"ok"});
+  assert.equal(p.played.at(-1),"court_open_02");rule();assert.equal(p.played.at(-1),"court_close_01");
+  await flush();m.done();show();assert.equal(p.played.at(-1),"court_close_01");
+}
+{ // Rapid replay presses: one player, one chain.
+  const {m,p,rule}=hearing({});rule();
+  for(let i=0;i<10;i++)p.click("court-reaction");
+  assert.equal(p.timers.size,1);const n=p.played.length;p.end();
+  assert.equal(p.played.length,n+1);assert.equal(p.played.at(-1),m.g.court.clips.verdict);
+}
+{ // Withdrawal during the opening, then a late event from the old recording.
+  const {m,p,show}=hearing({}),stale=p.player.onended;
+  m.send("court_cancel",null,0);show();
+  assert(["court_close_01","milton_039"].includes(p.played.at(-1)));
+  const n=p.played.length;p.player.ended=true;stale();assert.equal(p.played.length,n,"stale callback ignored");
+}
+{ // Accepting the ruling during the reaction: the reaction cannot restart the ruling.
+  const {m,p,show,rule}=hearing({});rule();const stale=p.player.onended;m.done();show();
+  const n=p.played.length;p.player.ended=true;stale();assert.equal(p.played.length,n);
+}
+{ // Leaving for the lobby, and a host line replacing Milton.
+  for(const leave of [p=>p.t.leave(),p=>p.t.play("","petty-intro_01")]){
+    const {p,rule}=hearing({});rule();const stale=p.player.onended;leave(p);
+    const n=p.played.length;p.player.ended=true;stale();assert.equal(p.played.length,n);
   }
 }
-console.log("PASS missing files and blocked playback never stop the game");
+{ // A hearing already open when this version goes live has no shared choices.
+  const m=match(),p=phone();m.toResult();m.send("court_open",null,0);delete m.g.court.clips;
+  p.t.receive(m.view(0));assert.equal(p.played.at(-1),"court_open_02");
+  m.file(5,0);m.file(5,1);assert.equal(m.g.court.stage,"verdict");
+}
+console.log("PASS stalled, blocked, missing, repeated, withdrawn and abandoned playback");
 
-// Client, browser engine and Worker engine must offer the same complaints.
-const count=(f,re)=>JSON.parse(fs.readFileSync(path.join(__dirname,"..",f),"utf8").match(re)[1]).length;
-const re=/courtTypes ?= ?(\[[^\]]+\])/;
-assert.equal(count("public/app.js",re),9);assert.equal(count("public/engine.js",re),9);assert.equal(count("worker.js",re),9);
-console.log("PASS complaint lists match in app, engine and Worker");
+// 4. Same complaints, in the same order, and the same engine in the browser and Worker.
+const list=f=>JSON.parse(read(f).match(/courtTypes ?= ?(\[[^\]]+\])/)[1]);
+assert.deepEqual(list("worker.js"),list("public/engine.js"));
+assert.deepEqual(list("public/app.js"),["Ambiguous answer","Timing / technical issue","Unclear rules","The game's recording is correct","Basic etiquette","Other petty grievance","Fishing for answers","Deliberate distraction","Snack crimes"]);
+assert.deepEqual(list("public/engine.js"),["The answer was ambiguous","Timing / technical issue","The rules were unclear","The recording is correct","A matter of basic etiquette","Other petty grievance","Fishing for answers","Deliberate distraction","Snack crimes"]);
+const court=f=>{const s=read(f);return s.slice(s.indexOf("var courtTypes"),s.indexOf("function act("));};
+assert.equal(court("worker.js"),court("public/engine.js"));
+console.log("PASS complaint order and court rules match in the app, engine and Worker");
 })().catch(e=>{console.error(e);process.exit(1)});

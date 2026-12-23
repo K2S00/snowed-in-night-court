@@ -878,7 +878,7 @@ function allowed(s, i) {
 }
 __name(allowed, "allowed");
 // Petty Court: optional, once per round, with real and unpredictable score changes.
-var courtTypes = ["The answer was ambiguous", "Timing / technical issue", "The rules were unclear", "The recording is correct", "A matter of basic etiquette", "Other petty grievance", "My partner looked to me for the answer", "I was deliberately distracted", "Snack crimes / double-dipping"];
+var courtTypes = ["The answer was ambiguous", "Timing / technical issue", "The rules were unclear", "The recording is correct", "A matter of basic etiquette", "Other petty grievance", "Fishing for answers", "Deliberate distraction", "Snack crimes"];
 function localVerdict(s,c,rng=Math.random) {
   const [a,b]=c.claims,n=s.names, before=[...s.score];
   const choose=items=>items[Math.floor(rng()*items.length)];
@@ -925,10 +925,38 @@ function localVerdict(s,c,rng=Math.random) {
   const amounts=n.map((name,i)=>name+": "+(c.delta[i]>0?"+":"")+c.delta[i]+" points").join(" • ");
   return lead+reason+" "+amounts+".";
 }
+// Milton's recordings are chosen here, once, in the shared game state. Every phone
+// plays the same choice after a reload, a missed update or a late join. This never
+// reads or changes scores, and "last" survives between hearings to avoid repeats.
+function miltonPick(s,kind,pool) {
+  const last=(s.milton||={})[kind];
+  const options=pool.length>1?pool.filter(x=>x!==last):pool;
+  (s.court.clips||={})[kind]=s.milton[kind]=options[Math.floor(Math.random()*options.length)];
+}
+function miltonOpening(s) {
+  // milton-angry jokes about counting: only after a number round nobody got right.
+  const counting=s.g===7 && s.a.every(a=>a!==null&&a!==-1) && !s.w.some(Boolean) && !s.passed.some(Boolean);
+  miltonPick(s,"open",["court_open_02","milton_001","milton_003",...(counting?["milton-angry"]:[])]);
+  miltonPick(s,"plea",["court_plea_01","milton_006"]);
+}
+function miltonRuling(s) {
+  const c=s.court,fined=c.delta.some(x=>x<0);
+  // One reaction to what a player filed. It is never a finding about what happened.
+  const reactions={0:["milton_013","milton_015"],1:s.g===5?["milton_019"]:[],2:["milton_023"],6:["milton_012"],7:["milton_024"],8:["milton_027"]};
+  const pool=[...new Set(c.claims.flatMap(x=>reactions[x.type]||[]))];
+  if(pool.length)miltonPick(s,"dispute",pool);
+  miltonPick(s,"verdict",{
+    favor:["milton_029",fined?"milton_033":"court_close_01"],
+    fine:fined?["milton_030","milton_033"]:["milton_030"], // both players are always ruled against
+    bonus:["milton_035"],dismissed:["milton_032"]
+  }[c.finding]);
+  miltonPick(s,"close",c.clips.open==="milton_001"?["milton_040"]:["milton_038","milton_039"]);
+}
 function courtAction(s,i,j,t,v,now) {
   if(s.phase!=="result" || s.proposal || s.manual) return false;
   if(t==="court_open" && !s.court) {
     s.court={id:uuid(),stage:"pleas",opener:i,claims:[null,null],ack:[false,false],verdict:null,source:"Rules-based",started:now};
+    miltonOpening(s);
     s.ready=[false,false];
     return true;
   }
@@ -936,6 +964,7 @@ function courtAction(s,i,j,t,v,now) {
   if(!c || c.stage==="closed") return false;
   if(t==="court_cancel" && c.stage==="pleas") {
     c.stage="closed"; c.verdict=null; c.claims=[null,null];
+    miltonPick(s,"close",["court_close_01","milton_039"]);
     s.ready=[false,false]; if(s.single) turn(s,s.role); return true;
   }
   if(t==="court_submit" && c.stage==="pleas" && !c.claims[i] && v &&
@@ -944,9 +973,13 @@ function courtAction(s,i,j,t,v,now) {
       (v.ai===undefined || typeof v.ai==="boolean")) {
     c.claims[i]={type:v.type,text:v.text.trim()};
     if(c.claims.every(Boolean)) {
-      c.verdict=localVerdict(s,c); c.stage="verdict";
+      c.verdict=localVerdict(s,c); c.stage="verdict"; miltonRuling(s);
       if(s.single) turn(s,s.role);
-    }else if(s.single) turn(s,j);
+    }else{
+      // "Player One. Your side." only while Player One is the one still to file.
+      miltonPick(s,"wait",["court_wait_01","milton_011",...(c.claims[0]?[]:["milton_007"])]);
+      if(s.single) turn(s,j);
+    }
     return true;
   }
   if(t==="court_done" && c.stage==="verdict"){
@@ -1137,7 +1170,7 @@ function view(s, seat) {
         id:s.court.id,stage:s.court.stage,opener:s.court.opener,
         submitted:s.court.claims.map(Boolean),ack:s.court.ack[i],
         verdict:s.court.stage==="verdict"||s.court.stage==="closed"?s.court.verdict:null,
-        source:s.court.source,
+        source:s.court.source,clips:{...s.court.clips},
         finding:["verdict","closed"].includes(s.court.stage) ? s.court.finding||null : null,
         favored:["verdict","closed"].includes(s.court.stage) ? s.court.favored??null : null,
         delta:["verdict","closed"].includes(s.court.stage) ? s.court.delta||[0,0] : null,
